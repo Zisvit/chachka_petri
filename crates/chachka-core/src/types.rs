@@ -51,6 +51,50 @@ pub enum Trait {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fidelity { Fast, Full }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum LifeLevel {
+    #[default]
+    Molecular,
+    Unicellular,
+    Multicellular,
+}
+
+impl LifeLevel {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LifeLevel::Molecular => "МОЛЕКУЛЯРНЫЙ",
+            LifeLevel::Unicellular => "ОДНОКЛЕТОЧНЫЙ",
+            LifeLevel::Multicellular => "МНОГОКЛЕТОЧНЫЙ",
+        }
+    }
+
+    pub fn next(self) -> Option<Self> {
+        match self {
+            LifeLevel::Molecular => Some(LifeLevel::Unicellular),
+            LifeLevel::Unicellular => Some(LifeLevel::Multicellular),
+            LifeLevel::Multicellular => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum VisualStyle {
+    #[default]
+    A,
+    B,
+    C,
+}
+
+impl VisualStyle {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            VisualStyle::A => "A",
+            VisualStyle::B => "B",
+            VisualStyle::C => "C",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Rect {
     pub x: usize, pub y: usize, pub w: usize, pub h: usize,
@@ -90,6 +134,7 @@ pub enum StepEvent {
     Birth(OrganismId),
     Death(OrganismId),
     NewSpecies(SpeciesId),
+    LevelChanged(LifeLevel),
     Warning(String),
     Error(String),
 }
@@ -108,6 +153,8 @@ pub enum Command {
     Resume,
     StepOnce,
     SetFidelity(Fidelity),
+    SetLevel(LifeLevel),
+    SetVisualStyle(VisualStyle),
     Reset(u64),
     LoadSnapshot(WorldSnapshot),
 }
@@ -143,5 +190,24 @@ mod tests {
             let value = p.default_value();
             assert!(value >= lo && value <= hi, "default out of range: {:?}", p);
         }
+    }
+
+    #[test]
+    fn life_levels_chain_and_have_labels() {
+        assert_eq!(LifeLevel::default(), LifeLevel::Molecular);
+        assert_eq!(LifeLevel::Molecular.as_str(), "МОЛЕКУЛЯРНЫЙ");
+        assert_eq!(LifeLevel::Unicellular.as_str(), "ОДНОКЛЕТОЧНЫЙ");
+        assert_eq!(LifeLevel::Multicellular.as_str(), "МНОГОКЛЕТОЧНЫЙ");
+        assert_eq!(LifeLevel::Molecular.next(), Some(LifeLevel::Unicellular));
+        assert_eq!(LifeLevel::Unicellular.next(), Some(LifeLevel::Multicellular));
+        assert_eq!(LifeLevel::Multicellular.next(), None);
+    }
+
+    #[test]
+    fn visual_styles_have_stable_labels() {
+        assert_eq!(VisualStyle::default(), VisualStyle::A);
+        assert_eq!(VisualStyle::A.as_str(), "A");
+        assert_eq!(VisualStyle::B.as_str(), "B");
+        assert_eq!(VisualStyle::C.as_str(), "C");
     }
 }

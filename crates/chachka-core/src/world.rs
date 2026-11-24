@@ -144,6 +144,7 @@ impl World {
             Command::Resume => self.paused = false,
             Command::StepOnce => self.paused = false,
             Command::SetFidelity(f) => self.fidelity = *f,
+            Command::SetLevel(_) | Command::SetVisualStyle(_) => {}
             Command::Reset(seed) => {
                 let mut fresh = World::new(WorldConfig {
                     seed: *seed,
