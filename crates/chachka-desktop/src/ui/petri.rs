@@ -1,5 +1,101 @@
 use crate::App;
-use egui::{Color32, Painter, Pos2};
+use chachka_core::life::{CellBody, Colony, ColonyKind};
+use chachka_core::{LifeLevel, VisualStyle};
+use egui::{Color32, Painter, Pos2, Stroke, Vec2};
+
+pub fn indicator_text(level: LifeLevel, style: VisualStyle) -> String {
+    format!("{} · Стиль {}", level.as_str(), style.as_str())
+}
+
+pub fn granule_positions(center: Pos2, radius: f32, count: u8) -> Vec<Pos2> {
+    if count == 0 {
+        return Vec::new();
+    }
+    (0..count).map(|i| {
+        let angle = i as f32 * std::f32::consts::TAU / count as f32;
+        let r = radius * 0.45;
+        Pos2::new(center.x + angle.cos() * r, center.y + angle.sin() * r)
+    }).collect()
+}
+
+fn shade(color: Color32, factor: f32) -> Color32 {
+    Color32::from_rgba_unmultiplied(
+        (color.r() as f32 * factor) as u8,
+        (color.g() as f32 * factor) as u8,
+        (color.b() as f32 * factor) as u8,
+        color.a(),
+    )
+}
+
+fn map(center: Pos2, radius: f32, x: f32, y: f32, w: f32, h: f32) -> Pos2 {
+    Pos2::new(
+        center.x + (x / w - 0.5) * radius * 2.0,
+        center.y + (y / h - 0.5) * radius * 2.0,
+    )
+}
+
+fn draw_body(painter: &Painter, p: Pos2, cell: &CellBody, color: Color32, style: VisualStyle) {
+    let r = cell.radius;
+    match style {
+        VisualStyle::A => {
+            painter.circle_filled(p, r * 0.7, shade(color, 0.9));
+            painter.circle_stroke(p, r * 0.7, Stroke::new(1.0, shade(color, 1.2)));
+        }
+        VisualStyle::B => {
+            painter.circle_filled(p, r, shade(color, 0.35));
+            painter.circle_stroke(p, r, Stroke::new(1.5, color));
+            for g in granule_positions(p, r, cell.granules) {
+                painter.circle_filled(g, 1.2, shade(color, 1.4));
+            }
+            let tail = Vec2::new(-4.0 - cell.flagellum * 3.0, cell.flagellum * 2.0);
+            painter.line_segment([p + Vec2::new(r, 0.0), p + Vec2::new(r, 0.0) + tail],
+                Stroke::new(1.0, shade(color, 0.8)));
+        }
+        VisualStyle::C => {
+            painter.circle_filled(p, r * 1.4, shade(color, 0.12));
+            painter.circle_filled(p, r, shade(color, 0.30));
+            painter.circle_stroke(p, r, Stroke::new(2.0, color));
+            for g in granule_positions(p, r, cell.granules.max(2)) {
+                painter.circle_filled(g, 1.5, shade(color, 1.5));
+            }
+        }
+    }
+}
+
+fn draw_colony(painter: &Painter, colony: &Colony, color: Color32,
+               w: f32, h: f32, center: Pos2, radius: f32) {
+    let p = map(center, radius, colony.x, colony.y, w, h);
+    match colony.kind {
+        ColonyKind::Cluster => {
+            let r = 4.0 + colony.members.len() as f32 * 0.7;
+            painter.circle_filled(p, r, shade(color, 0.25));
+            painter.circle_stroke(p, r, Stroke::new(1.5, color));
+            for g in granule_positions(p, r * 0.7, (colony.members.len().min(8)) as u8) {
+                painter.circle_filled(g, 2.0, shade(color, 1.3));
+            }
+        }
+        ColonyKind::Filament => {
+            let count = colony.members.len().min(8) as f32;
+            for i in 0..colony.members.len().min(8) {
+                let q = Pos2::new(p.x - count * 2.5 + i as f32 * 5.0, p.y);
+                painter.circle_filled(q, 3.0, shade(color, 0.5));
+                painter.circle_stroke(q, 3.0, Stroke::new(1.0, color));
+                if i > 0 {
+                    painter.line_segment(
+                        [Pos2::new(q.x - 5.0, q.y), q], Stroke::new(1.0, shade(color, 0.8)));
+                }
+            }
+        }
+        ColonyKind::Tissue => {
+            let r = 6.0 + colony.members.len() as f32;
+            painter.circle_filled(p, r, shade(color, 0.18));
+            painter.circle_stroke(p, r, Stroke::new(2.0, shade(color, 1.2)));
+            for g in granule_positions(p, r * 0.6, (colony.members.len().min(10)) as u8) {
+                painter.circle_filled(g, 2.5, shade(color, 1.4));
+            }
+        }
+    }
+}
 
 pub fn show(ui: &mut egui::Ui, app: &mut App) {
     let (rect, response) = ui.allocate_exact_size(
@@ -10,43 +106,72 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
     let center = rect.center();
     let radius = rect.width().min(rect.height()) * 0.46;
     painter.circle_filled(center, radius, Color32::from_rgb(12, 28, 18));
-    painter.circle_stroke(
-        center, radius,
-        egui::Stroke::new(2.0, Color32::from_rgb(90, 127, 106)),
-    );
+    painter.circle_stroke(center, radius,
+        Stroke::new(2.0, Color32::from_rgb(90, 127, 106)));
 
     let view = app.world.view();
     let w = view.field_width as f32;
     let h = view.field_height as f32;
 
-    // Nutrient heatmap layer.
     for (i, value) in view.substrate.iter().enumerate() {
         if *value < 0.05 { continue; }
         let x = (i % view.field_width) as f32;
         let y = (i / view.field_width) as f32;
-        let p = Pos2::new(
-            center.x + (x / w - 0.5) * radius * 2.0,
-            center.y + (y / h - 0.5) * radius * 2.0,
-        );
+        let p = map(center, radius, x, y, w, h);
         let intensity = (*value / 2.0).clamp(0.0, 1.0);
-        painter.circle_filled(
-            p, 2.0,
-            Color32::from_rgba_unmultiplied(80, 160, 90, (intensity * 60.0) as u8),
-        );
+        painter.circle_filled(p, 2.0,
+            Color32::from_rgba_unmultiplied(80, 160, 90, (intensity * 60.0) as u8));
     }
 
-    // Colonies, one dot per organism (sampled for performance).
-    let step = (view.organisms.len() / 3000).max(1);
-    for o in view.organisms.iter().step_by(step) {
-        let color = view.species.iter()
-            .find(|s| s.id == o.species_id)
-            .map(|s| Color32::from_rgb(s.color[0], s.color[1], s.color[2]))
-            .unwrap_or(Color32::LIGHT_GREEN);
-        let p = Pos2::new(
-            center.x + (o.x / w - 0.5) * radius * 2.0,
-            center.y + (o.y / h - 0.5) * radius * 2.0,
+    let style = view.visual_style;
+    if view.level == LifeLevel::Molecular && (style == VisualStyle::A || style == VisualStyle::C) {
+        for molecule in view.molecules {
+            let p = map(center, radius, molecule.x, molecule.y, w, h);
+            let size = (molecule.count as f32).sqrt().min(6.0);
+            let tint = match molecule.substrate {
+                0 => Color32::from_rgb(127, 224, 160),
+                1 => Color32::from_rgb(224, 208, 127),
+                2 => Color32::from_rgb(127, 184, 224),
+                _ => Color32::from_rgb(200, 160, 220),
+            };
+            painter.circle_filled(p, size, shade(tint, 0.7));
+            painter.circle_stroke(p, size, Stroke::new(1.0, tint));
+        }
+    }
+
+    if view.level == LifeLevel::Molecular && style == VisualStyle::A {
+        // Style A is chemistry-only: molecules and reactions, no cell bodies.
+    } else if view.level == LifeLevel::Multicellular {
+        for colony in view.colonies {
+            let color = view.organisms.iter()
+                .find(|o| o.id == colony.members.first().copied().unwrap_or(0))
+                .and_then(|o| view.species.iter().find(|s| s.id == o.species_id))
+                .map(|s| Color32::from_rgb(s.color[0], s.color[1], s.color[2]))
+                .unwrap_or(Color32::LIGHT_GREEN);
+            draw_colony(&painter, colony, color, w, h, center, radius);
+        }
+    } else {
+        let step = (view.cells.len() / 1500).max(1);
+        for cell in view.cells.iter().step_by(step) {
+            let organism = view.organisms.iter().find(|o| o.id == cell.organism_id);
+            let Some(organism) = organism else { continue; };
+            let color = view.species.iter()
+                .find(|s| s.id == organism.species_id)
+                .map(|s| Color32::from_rgb(s.color[0], s.color[1], s.color[2]))
+                .unwrap_or(Color32::LIGHT_GREEN);
+            let p = map(center, radius, organism.x, organism.y, w, h);
+            draw_body(&painter, p, cell, color, style);
+        }
+    }
+
+    if app.show_ui {
+        painter.text(
+            rect.left_top() + Vec2::new(8.0, 8.0),
+            egui::Align2::LEFT_TOP,
+            indicator_text(view.level, view.visual_style),
+            egui::FontId::proportional(11.0),
+            Color32::from_rgb(159, 216, 176),
         );
-        painter.circle_filled(p, 1.5, color);
     }
 
     if response.clicked() {
@@ -67,9 +192,31 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
         }
     }
 
-    // Zoom with scroll wheel.
     let zoom = ui.ctx().input(|i| i.smooth_scroll_delta.y);
     if zoom.abs() > 0.0 {
         ui.ctx().set_zoom_factor(ui.ctx().zoom_factor() + zoom * 0.001);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn granules_are_evenly_spaced_and_inside_cell() {
+        let center = Pos2::new(50.0, 50.0);
+        let points = granule_positions(center, 8.0, 4);
+        assert_eq!(points.len(), 4);
+        for p in points {
+            assert!(p.distance(center) <= 8.0);
+        }
+    }
+
+    #[test]
+    fn style_label_contains_level_and_style() {
+        let label = indicator_text(chachka_core::LifeLevel::Unicellular,
+            chachka_core::VisualStyle::B);
+        assert!(label.contains("ОДНОКЛЕТОЧНЫЙ"));
+        assert!(label.contains("B"));
     }
 }
