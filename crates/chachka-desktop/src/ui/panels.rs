@@ -124,18 +124,30 @@ pub fn time(ui: &mut Ui, app: &mut App) {
 pub fn analytics(ui: &mut Ui, app: &mut App) {
     ui.heading("Аналитика");
     let view = app.world.view();
+    ui.label(format!("Уровень: {}", view.level.as_str()));
+    ui.label(format!("Стиль: {}", view.visual_style.as_str()));
+    ui.label(format!("Сложность: {:.2}", view.complexity));
+    ui.label(format!("Поколения: {}", view.generations));
+    match view.level {
+        chachka_core::LifeLevel::Molecular => {
+            ui.label(format!("Молекул: {}", view.molecules.len()));
+        }
+        chachka_core::LifeLevel::Unicellular => {
+            ui.label(format!("Клеток: {}", view.cells.len()));
+        }
+        chachka_core::LifeLevel::Multicellular => {
+            ui.label(format!("Колоний: {}", view.colonies.len()));
+        }
+    }
     ui.label(format!("Особей: {}", view.population));
     ui.label(format!("Видов: {}", view.species.len()));
-    ui.label(format!("t = {:.1}  T = {:.1}  pH = {:.1}", view.time, view.temperature, view.ph));
+    ui.label(format!("t = {:.1}  T = {:.1}  pH = {:.1}",
+        view.time, view.temperature, view.ph));
     ui.separator();
     for s in view.species {
         ui.horizontal(|ui| {
             ui.colored_label(egui::Color32::from_rgb(s.color[0], s.color[1], s.color[2]), "●");
             ui.label(format!("{} — {} ({})", s.name, s.population, s.id));
         });
-    }
-    ui.separator();
-    if let Some(id) = view.organisms.first().map(|o| o.id) {
-        ui.label(format!("Пример агента #{}", id));
     }
 }

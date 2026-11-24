@@ -1,5 +1,5 @@
 use crate::ui;
-use chachka_core::{Command, Fidelity, SpeciesSeed, World, WorldConfig};
+use chachka_core::{Command, Fidelity, LifeLevel, SpeciesSeed, VisualStyle, World, WorldConfig};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -42,6 +42,46 @@ fn persist_layout(layout: Layout) {
     let _ = std::fs::write(layout_path(), layout.as_str());
 }
 
+fn view_file(name: &str) -> PathBuf {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(name)
+}
+
+// Accept both the lowercase tokens we persist and the Russian display labels
+// returned by LifeLevel::as_str(), so the round-trip test and persistence agree.
+#[allow(clippy::should_implement_trait)]
+fn level_from_str(value: &str) -> LifeLevel {
+    match value.trim() {
+        "unicellular" | "ОДНОКЛЕТОЧНЫЙ" => LifeLevel::Unicellular,
+        "multicellular" | "МНОГОКЛЕТОЧНЫЙ" => LifeLevel::Multicellular,
+        _ => LifeLevel::Molecular,
+    }
+}
+
+fn level_to_str(level: LifeLevel) -> &'static str {
+    match level {
+        LifeLevel::Molecular => "molecular",
+        LifeLevel::Unicellular => "unicellular",
+        LifeLevel::Multicellular => "multicellular",
+    }
+}
+
+#[allow(clippy::should_implement_trait)]
+fn style_from_str(value: &str) -> VisualStyle {
+    match value.trim() {
+        "B" => VisualStyle::B,
+        "C" => VisualStyle::C,
+        _ => VisualStyle::A,
+    }
+}
+
+fn persist_view(level: LifeLevel, style: VisualStyle) {
+    let _ = std::fs::write(view_file(".chachka_petri_level"), level_to_str(level));
+    let _ = std::fs::write(view_file(".chachka_petri_style"), style.as_str());
+}
+
 pub struct ParamsState {
     pub temperature: f32, pub ph: f32, pub oxygen: f32, pub moisture: f32,
     pub salinity: f32, pub uv: f32, pub light: f32, pub viscosity: f32,
@@ -66,6 +106,8 @@ pub struct App {
     pub world: World,
     pub layout: Layout,
     saved_layout: Layout,
+    saved_level: LifeLevel,
+    saved_style: VisualStyle,
     pub show_ui: bool,
     pub selected: Option<u64>,
     pub commands: Vec<Command>,
@@ -80,7 +122,13 @@ impl App {
         let layout = std::fs::read_to_string(layout_path())
             .map(|s| Layout::from_str(&s))
             .unwrap_or_default();
-        Self {
+        let level = std::fs::read_to_string(view_file(".chachka_petri_level"))
+            .map(|s| level_from_str(&s))
+            .unwrap_or_default();
+        let style = std::fs::read_to_string(view_file(".chachka_petri_style"))
+            .map(|s| style_from_str(&s))
+            .unwrap_or_default();
+        let mut app = Self {
             world: World::new(WorldConfig {
                 seed: 42,
                 grid_width: 96,
@@ -95,12 +143,17 @@ impl App {
             }),
             layout,
             saved_layout: layout,
+            saved_level: level,
+            saved_style: style,
             show_ui: true,
             selected: None,
             commands: Vec::new(),
             params: ParamsState::default(),
             species_name: "mutant".to_string(),
-        }
+        };
+        let _ = app.world.apply(Command::SetLevel(level));
+        let _ = app.world.apply(Command::SetVisualStyle(style));
+        app
     }
 
     fn flush_commands(&mut self) {
@@ -129,6 +182,30 @@ impl eframe::App for App {
                     ui.menu_button("View", |ui| {
                         ui.radio_value(&mut self.layout, Layout::Laboratory, "Лаборатория");
                         ui.radio_value(&mut self.layout, Layout::Microscope, "Микроскоп");
+                        ui.menu_button("Уровень", |ui| {
+                            let mut level = self.world.level;
+                            if ui.radio_value(&mut level, LifeLevel::Molecular, "Молекулярный").changed() {
+                                self.commands.push(Command::SetLevel(level));
+                            }
+                            if ui.radio_value(&mut level, LifeLevel::Unicellular, "Одноклеточный").changed() {
+                                self.commands.push(Command::SetLevel(level));
+                            }
+                            if ui.radio_value(&mut level, LifeLevel::Multicellular, "Многоклеточный").changed() {
+                                self.commands.push(Command::SetLevel(level));
+                            }
+                        });
+                        ui.menu_button("Стиль", |ui| {
+                            let mut style = self.world.visual_style;
+                            if ui.radio_value(&mut style, VisualStyle::A, "A — simplest").changed() {
+                                self.commands.push(Command::SetVisualStyle(style));
+                            }
+                            if ui.radio_value(&mut style, VisualStyle::B, "B — detail").changed() {
+                                self.commands.push(Command::SetVisualStyle(style));
+                            }
+                            if ui.radio_value(&mut style, VisualStyle::C, "C — microscope").changed() {
+                                self.commands.push(Command::SetVisualStyle(style));
+                            }
+                        });
                         ui.separator();
                         ui.checkbox(&mut self.show_ui, "Показать панели");
                     });
@@ -150,6 +227,13 @@ impl eframe::App for App {
             persist_layout(self.layout);
             self.saved_layout = self.layout;
         }
+        let current_level = self.world.level;
+        let current_style = self.world.visual_style;
+        if current_level != self.saved_level || current_style != self.saved_style {
+            persist_view(current_level, current_style);
+            self.saved_level = current_level;
+            self.saved_style = current_style;
+        }
 
         match self.layout {
             Layout::Laboratory => ui::laboratory(ctx, self),
@@ -166,6 +250,7 @@ impl eframe::App for App {
 
     fn save(&mut self, _storage: &mut dyn eframe::Storage) {
         persist_layout(self.layout);
+        persist_view(self.world.level, self.world.visual_style);
     }
 }
 
@@ -193,5 +278,15 @@ mod tests {
     fn unknown_layout_string_defaults_to_laboratory() {
         assert_eq!(Layout::from_str("nonsense"), Layout::Laboratory);
         assert_eq!(Layout::from_str(""), Layout::Laboratory);
+    }
+
+    #[test]
+    fn level_and_style_strings_round_trip() {
+        for level in [LifeLevel::Molecular, LifeLevel::Unicellular, LifeLevel::Multicellular] {
+            assert_eq!(level_from_str(level.as_str()), level);
+        }
+        for style in [VisualStyle::A, VisualStyle::B, VisualStyle::C] {
+            assert_eq!(style_from_str(style.as_str()), style);
+        }
     }
 }
