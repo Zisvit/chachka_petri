@@ -1,6 +1,7 @@
 use crate::ui;
 use chachka_core::{Command, Fidelity, SpeciesSeed, World, WorldConfig};
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum Layout {
@@ -10,20 +11,35 @@ pub enum Layout {
 }
 
 impl Layout {
-    fn storage_key(self) -> &'static str {
+    fn as_str(&self) -> &'static str {
         match self {
             Layout::Laboratory => "laboratory",
             Layout::Microscope => "microscope",
         }
     }
+
+    // Deliberately total: anything unknown falls back to the default layout.
+    #[allow(clippy::should_implement_trait)]
+    fn from_str(value: &str) -> Self {
+        match value.trim() {
+            "microscope" => Layout::Microscope,
+            _ => Layout::Laboratory,
+        }
+    }
 }
 
-fn layout_from_key(key: &str) -> Option<Layout> {
-    match key {
-        "laboratory" => Some(Layout::Laboratory),
-        "microscope" => Some(Layout::Microscope),
-        _ => None,
+fn layout_path() -> PathBuf {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".chachka_petri_layout")
+}
+
+fn persist_layout(layout: Layout) {
+    if let Some(parent) = layout_path().parent() {
+        let _ = std::fs::create_dir_all(parent);
     }
+    let _ = std::fs::write(layout_path(), layout.as_str());
 }
 
 pub struct ParamsState {
@@ -49,6 +65,7 @@ impl Default for ParamsState {
 pub struct App {
     pub world: World,
     pub layout: Layout,
+    saved_layout: Layout,
     pub show_ui: bool,
     pub selected: Option<u64>,
     pub commands: Vec<Command>,
@@ -57,13 +74,11 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        // `eframe::get_value` is gated behind the `persistence` feature, which is
-        // not enabled here (enabling it would add `ron`/`home` to the pinned
-        // Cargo.lock). Use the plain Storage string API instead.
-        let layout = cc.storage
-            .and_then(|s| s.get_string("layout"))
-            .and_then(|v| layout_from_key(&v))
+    pub fn new(_cc: &eframe::CreationContext<'_>) -> Self {
+        // eframe's own persistence is feature-gated, so keep the layout in a
+        // small text file using only std::fs (no dependency/lockfile changes).
+        let layout = std::fs::read_to_string(layout_path())
+            .map(|s| Layout::from_str(&s))
             .unwrap_or_default();
         Self {
             world: World::new(WorldConfig {
@@ -79,6 +94,7 @@ impl App {
                 }],
             }),
             layout,
+            saved_layout: layout,
             show_ui: true,
             selected: None,
             commands: Vec::new(),
@@ -128,6 +144,13 @@ impl eframe::App for App {
             });
         }
 
+        // eframe only calls `App::save` when its `persistence` feature is on,
+        // which is not enabled here, so persist the layout as soon as it changes.
+        if self.layout != self.saved_layout {
+            persist_layout(self.layout);
+            self.saved_layout = self.layout;
+        }
+
         match self.layout {
             Layout::Laboratory => ui::laboratory(ctx, self),
             Layout::Microscope => ui::microscope(ctx, self),
@@ -141,8 +164,8 @@ impl eframe::App for App {
         ctx.request_repaint();
     }
 
-    fn save(&mut self, storage: &mut dyn eframe::Storage) {
-        storage.set_string("layout", self.layout.storage_key().to_string());
+    fn save(&mut self, _storage: &mut dyn eframe::Storage) {
+        persist_layout(self.layout);
     }
 }
 
@@ -160,10 +183,15 @@ mod tests {
     }
 
     #[test]
-    fn layout_storage_keys_round_trip() {
+    fn layout_string_round_trip() {
         for layout in [Layout::Laboratory, Layout::Microscope] {
-            assert_eq!(layout_from_key(layout.storage_key()), Some(layout));
+            assert_eq!(Layout::from_str(layout.as_str()), layout);
         }
-        assert_eq!(layout_from_key("nonsense"), None);
+    }
+
+    #[test]
+    fn unknown_layout_string_defaults_to_laboratory() {
+        assert_eq!(Layout::from_str("nonsense"), Layout::Laboratory);
+        assert_eq!(Layout::from_str(""), Layout::Laboratory);
     }
 }
