@@ -1,0 +1,55 @@
+use crate::types::{ChachkaError, StepEvent, Substrate};
+use crate::world::World;
+
+pub fn step_world(world: &mut World, dt: f32) -> Result<Vec<StepEvent>, ChachkaError> {
+    if world.paused {
+        return Ok(Vec::new());
+    }
+
+    world.env.step(dt)?;
+    let temp = world.env.temperature();
+    let ph = world.env.ph();
+    let toxin = world.env.toxin();
+    let width = world.config.grid_width;
+    let height = world.config.grid_height;
+
+    let mut newborns = Vec::new();
+    let mut next_id = world.next_org_id;
+
+    for o in world.organisms.iter_mut() {
+        let x = (o.x.clamp(0.0, width as f32 - 1.0)) as usize;
+        let y = (o.y.clamp(0.0, height as f32 - 1.0)) as usize;
+        let food = world.env.substrate(Substrate::Glucose, x, y);
+        o.uptake(food, temp, ph, dt);
+        let consumed = food.min(0.05 * o.mass * dt);
+        world.env.add_substrate(Substrate::Glucose, x, y, -consumed);
+        world.env.add_substrate(Substrate::AminoAcids, x, y, consumed * 0.2);
+
+        let motility = o.genome.traits[2];
+        o.x = (o.x + (motility - 0.5) * dt * 2.0).clamp(0.0, width as f32 - 1.0);
+        o.y = (o.y + (motility - 0.5) * dt * 2.0).clamp(0.0, height as f32 - 1.0);
+
+        if !o.maintain(dt, toxin) {
+            world.events.push(StepEvent::Death(o.id));
+        } else if let Some(child) = o.try_divide(next_id) {
+            world.events.push(StepEvent::Birth(child.id));
+            newborns.push(child);
+            next_id += 1;
+        }
+    }
+
+    world.organisms.retain(|o| o.alive);
+    world.organisms.extend(newborns);
+    world.next_org_id = next_id;
+
+    crate::ecology::interact(world);
+    crate::speciation::update(world);
+
+    world.time += dt as f64;
+    let events = std::mem::take(&mut world.events);
+    if !events.iter().any(|e| matches!(e, StepEvent::Error(_))) {
+        Ok(events)
+    } else {
+        Err(ChachkaError::Instability(world.time as u64))
+    }
+}
