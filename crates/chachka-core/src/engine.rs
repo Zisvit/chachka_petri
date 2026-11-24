@@ -1,6 +1,8 @@
 use crate::types::{ChachkaError, StepEvent, Substrate};
 use crate::world::World;
 
+const MUTATION_RATE: f32 = 0.02;
+
 pub fn step_world(world: &mut World, dt: f32) -> Result<Vec<StepEvent>, ChachkaError> {
     if world.paused {
         return Ok(Vec::new());
@@ -31,7 +33,8 @@ pub fn step_world(world: &mut World, dt: f32) -> Result<Vec<StepEvent>, ChachkaE
 
         if !o.maintain(dt, toxin) {
             world.events.push(StepEvent::Death(o.id));
-        } else if let Some(child) = o.try_divide(next_id) {
+        } else if let Some(mut child) = o.try_divide(next_id) {
+            child.genome = child.genome.mutate(&mut world.rng, MUTATION_RATE);
             world.events.push(StepEvent::Birth(child.id));
             newborns.push(child);
             next_id += 1;

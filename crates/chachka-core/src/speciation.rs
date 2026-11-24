@@ -3,10 +3,9 @@ use crate::types::{Species, StepEvent};
 use crate::world::World;
 use rand::Rng;
 
-/// Reproduction clones the parent genome, so observable drift comes from
-/// mutagenesis and selection; 0.15 is the level a strongly diverging
-/// population actually reaches within a run.
-const DIVERGENCE_THRESHOLD: f32 = 0.15;
+/// Divergence level at which a drifting population becomes a new species,
+/// as specified by the approved design.
+const DIVERGENCE_THRESHOLD: f32 = 0.25;
 
 /// When a population's mean genome drifts far enough from the ancestor,
 /// it is split into a new species. This makes the species counter grow

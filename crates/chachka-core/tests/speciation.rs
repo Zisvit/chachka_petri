@@ -1,4 +1,4 @@
-use chachka_core::{Command, Fidelity, SpeciesSeed, World, WorldConfig};
+use chachka_core::{Command, Fidelity, SpeciesSeed, Trait, World, WorldConfig};
 
 #[test]
 fn divergent_populations_produce_new_species() {
@@ -19,6 +19,9 @@ fn divergent_populations_produce_new_species() {
         ],
     });
     world.apply(Command::InjectMutagen { strength: 0.3, region: None }).unwrap();
+    for _ in 0..3 {
+        world.apply(Command::SelectFor { r#trait: Trait::GrowthRate, intensity: 0.1 }).unwrap();
+    }
     for _ in 0..400 {
         world.step(0.05).unwrap();
     }
