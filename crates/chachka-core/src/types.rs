@@ -1,0 +1,147 @@
+pub type OrganismId = u64;
+pub type SpeciesId = u32;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Param {
+    Temperature, Ph, Oxygen, Moisture, Salinity, Uv, Light, Viscosity, Agar, Toxin,
+}
+
+impl Param {
+    pub fn range(self) -> (f32, f32) {
+        match self {
+            Param::Temperature => (0.0, 100.0),
+            Param::Ph => (0.0, 14.0),
+            Param::Oxygen => (0.0, 100.0),
+            Param::Moisture => (0.0, 100.0),
+            Param::Salinity => (0.0, 100.0),
+            Param::Uv => (0.0, 100.0),
+            Param::Light => (0.0, 100.0),
+            Param::Viscosity => (0.0, 10.0),
+            Param::Agar => (0.0, 10.0),
+            Param::Toxin => (0.0, 100.0),
+        }
+    }
+
+    pub fn default_value(self) -> f32 {
+        match self {
+            Param::Temperature => 37.0,
+            Param::Ph => 7.2,
+            Param::Oxygen => 80.0,
+            Param::Moisture => 90.0,
+            Param::Salinity => 5.0,
+            Param::Uv => 0.0,
+            Param::Light => 10.0,
+            Param::Viscosity => 1.0,
+            Param::Agar => 1.5,
+            Param::Toxin => 0.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Substrate {
+    Glucose, Lactose, AminoAcids, Phosphate, Sulfate, TraceElements,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trait {
+    GrowthRate, StressResistance, Motility, SubstrateAffinity, ToxinResistance,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fidelity { Fast, Full }
+
+#[derive(Debug, Clone, Copy)]
+pub struct Rect {
+    pub x: usize, pub y: usize, pub w: usize, pub h: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct SpeciesSeed {
+    pub name: String,
+    pub color: [u8; 3],
+    pub traits: [f32; 5],
+    pub count: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct Species {
+    pub id: SpeciesId,
+    pub name: String,
+    pub color: [u8; 3],
+    pub traits: [f32; 5],
+    pub origin_time: f64,
+    pub population: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct OrganismView {
+    pub id: OrganismId,
+    pub species_id: SpeciesId,
+    pub x: f32,
+    pub y: f32,
+    pub mass: f32,
+    pub age: f32,
+    pub energy: f32,
+}
+
+#[derive(Debug, Clone)]
+pub enum StepEvent {
+    Birth(OrganismId),
+    Death(OrganismId),
+    NewSpecies(SpeciesId),
+    Warning(String),
+    Error(String),
+}
+
+#[derive(Debug, Clone)]
+pub enum Command {
+    SetParam(Param, f32),
+    SetSubstrate(Substrate, f32),
+    AddSpecies(SpeciesSeed),
+    InjectMutagen { strength: f32, region: Option<Rect> },
+    Cross { a: OrganismId, b: OrganismId },
+    SelectFor { r#trait: Trait, intensity: f32 },
+    NameSpecies { id: SpeciesId, name: String },
+    SetSpeed(f32),
+    Pause,
+    Resume,
+    StepOnce,
+    SetFidelity(Fidelity),
+    Reset(u64),
+    LoadSnapshot(WorldSnapshot),
+}
+
+#[derive(Debug, Clone)]
+pub struct WorldSnapshot {
+    pub seed: u64,
+    pub time: f64,
+    pub commands: Vec<Command>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ChachkaError {
+    #[error("invalid parameter {0}: expected [{1}, {2}], got {3}")]
+    InvalidParam(&'static str, f32, f32, f32),
+    #[error("numeric instability at step {0}")]
+    Instability(u64),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_params_are_within_range() {
+        let params = [
+            Param::Temperature, Param::Ph, Param::Oxygen, Param::Moisture,
+            Param::Salinity, Param::Uv, Param::Light, Param::Viscosity,
+            Param::Agar, Param::Toxin,
+        ];
+        for p in params {
+            let (lo, hi) = p.range();
+            let value = p.default_value();
+            assert!(value >= lo && value <= hi, "default out of range: {:?}", p);
+        }
+    }
+}
