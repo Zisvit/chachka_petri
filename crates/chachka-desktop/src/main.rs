@@ -1,4 +1,7 @@
 mod app;
+mod ui;
+
+pub use app::{App, Layout, ParamsState};
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions::default();
