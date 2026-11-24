@@ -1,4 +1,5 @@
 use crate::genetics::Genome;
+use crate::life::{CellBody, Colony, Molecule};
 use crate::organism::Organism;
 use crate::physics::Environment;
 use crate::types::*;
@@ -28,6 +29,12 @@ pub struct World {
     pub fidelity: Fidelity,
     pub events: Vec<StepEvent>,
     pub journal: Vec<Command>,
+    pub level: LifeLevel,
+    pub visual_style: VisualStyle,
+    pub generations: u64,
+    pub molecules: Vec<Molecule>,
+    pub cells: Vec<CellBody>,
+    pub colonies: Vec<Colony>,
 }
 
 pub struct WorldView<'a> {
@@ -41,6 +48,13 @@ pub struct WorldView<'a> {
     pub field_width: usize,
     pub field_height: usize,
     pub events: &'a [StepEvent],
+    pub level: LifeLevel,
+    pub visual_style: VisualStyle,
+    pub generations: u64,
+    pub complexity: f32,
+    pub molecules: &'a [Molecule],
+    pub cells: &'a [CellBody],
+    pub colonies: &'a [Colony],
 }
 
 impl World {
@@ -61,6 +75,19 @@ impl World {
             fidelity: config.fidelity,
             events: Vec::new(),
             journal: Vec::new(),
+            level: LifeLevel::default(),
+            visual_style: VisualStyle::default(),
+            generations: 0,
+            molecules: (0..crate::life::SUBSTRATES.len())
+                .map(|i| Molecule {
+                    substrate: i,
+                    count: 50,
+                    x: (i as f32 + 1.0) * (config.grid_width as f32 / 8.0),
+                    y: config.grid_height as f32 * 0.5,
+                })
+                .collect(),
+            cells: Vec::new(),
+            colonies: Vec::new(),
         };
         for seed in &config.initial_species {
             world.add_species(seed.clone());
@@ -139,12 +166,18 @@ impl World {
                     s.name = name.clone();
                 }
             }
+            Command::SetLevel(level) => {
+                if self.level != *level {
+                    self.level = *level;
+                    self.events.push(StepEvent::LevelChanged(*level));
+                }
+            }
+            Command::SetVisualStyle(style) => self.visual_style = *style,
             Command::SetSpeed(speed) => self.speed = *speed,
             Command::Pause => self.paused = true,
             Command::Resume => self.paused = false,
             Command::StepOnce => self.paused = false,
             Command::SetFidelity(f) => self.fidelity = *f,
-            Command::SetLevel(_) | Command::SetVisualStyle(_) => {}
             Command::Reset(seed) => {
                 let mut fresh = World::new(WorldConfig {
                     seed: *seed,
@@ -178,6 +211,18 @@ impl World {
         }
     }
 
+    pub fn complexity(&self) -> f32 {
+        if self.organisms.is_empty() {
+            return self.generations as f32 / 50.0 + self.species.len() as f32 / 5.0;
+        }
+        let trait_sum: f32 = self.organisms.iter()
+            .map(|o| o.genome.traits.iter().sum::<f32>())
+            .sum();
+        trait_sum / (self.organisms.len() as f32 * 5.0)
+            + self.generations as f32 / 50.0
+            + self.species.len() as f32 / 5.0
+    }
+
     pub fn view(&self) -> WorldView<'_> {
         let organisms = self.organisms.iter().map(|o| OrganismView {
             id: o.id,
@@ -199,6 +244,13 @@ impl World {
             field_width: self.config.grid_width,
             field_height: self.config.grid_height,
             events: &self.events,
+            level: self.level,
+            visual_style: self.visual_style,
+            generations: self.generations,
+            complexity: self.complexity(),
+            molecules: &self.molecules,
+            cells: &self.cells,
+            colonies: &self.colonies,
         }
     }
 }
@@ -237,6 +289,24 @@ mod tests {
         for _ in 0..200 { a.step(0.05).unwrap(); b.step(0.05).unwrap(); }
         assert_eq!(a.view().population, b.view().population);
         assert_eq!(a.view().time, b.view().time);
+    }
+
+    #[test]
+    fn manual_level_switch_updates_view_and_emits_event() {
+        let mut w = base_world(1);
+        assert_eq!(w.view().level, LifeLevel::Molecular);
+        w.apply(Command::SetLevel(LifeLevel::Unicellular)).unwrap();
+        assert_eq!(w.view().level, LifeLevel::Unicellular);
+        assert!(w.events.iter().any(|e| matches!(
+            e, StepEvent::LevelChanged(LifeLevel::Unicellular)
+        )));
+    }
+
+    #[test]
+    fn visual_style_command_updates_view() {
+        let mut w = base_world(1);
+        w.apply(Command::SetVisualStyle(VisualStyle::C)).unwrap();
+        assert_eq!(w.view().visual_style, VisualStyle::C);
     }
 
     #[test]

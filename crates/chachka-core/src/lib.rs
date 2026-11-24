@@ -10,5 +10,6 @@ pub mod engine;
 pub mod ecology;
 pub mod speciation;
 pub mod stochastic;
+pub mod life;
 pub use types::*;
 pub use world::{World, WorldConfig};
