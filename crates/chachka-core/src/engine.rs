@@ -1,5 +1,6 @@
 use crate::types::{ChachkaError, StepEvent, Substrate};
 use crate::world::World;
+use crate::life;
 
 const MUTATION_RATE: f32 = 0.02;
 
@@ -36,6 +37,7 @@ pub fn step_world(world: &mut World, dt: f32) -> Result<Vec<StepEvent>, ChachkaE
         } else if let Some(mut child) = o.try_divide(next_id) {
             child.genome = child.genome.mutate(&mut world.rng, MUTATION_RATE);
             world.events.push(StepEvent::Birth(child.id));
+            world.generations += 1;
             newborns.push(child);
             next_id += 1;
         }
@@ -47,6 +49,16 @@ pub fn step_world(world: &mut World, dt: f32) -> Result<Vec<StepEvent>, ChachkaE
 
     crate::ecology::interact(world);
     crate::speciation::update(world);
+
+    if let Some(threshold) = crate::life::level_up_threshold(world.level) {
+        if world.complexity() >= threshold {
+            if let Some(next_level) = world.level.next() {
+                world.level = next_level;
+                world.events.push(StepEvent::LevelChanged(next_level));
+            }
+        }
+    }
+    life::sync(world, dt);
 
     world.time += dt as f64;
     let events = std::mem::take(&mut world.events);

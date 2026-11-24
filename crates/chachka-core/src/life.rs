@@ -54,6 +54,104 @@ pub fn level_up_threshold(level: LifeLevel) -> Option<f32> {
     }
 }
 
+use crate::world::World;
+
+/// Rebuild rendering layers and apply the rules of the active level.
+pub fn sync(world: &mut World, dt: f32) {
+    world.cells.clear();
+    for o in &world.organisms {
+        world.cells.push(CellBody {
+            organism_id: o.id,
+            radius: (2.0 + o.mass * 3.0).min(9.0),
+            granules: (o.energy * 4.0).clamp(0.0, 8.0) as u8,
+            flagellum: (o.genome.traits[2] * std::f32::consts::TAU * world.time as f32).sin(),
+        });
+    }
+
+    // Deterministic spatial buckets (Vec scan; no HashMap iteration).
+    let mut buckets: Vec<(usize, usize, Vec<crate::types::OrganismId>)> = Vec::new();
+    for o in &world.organisms {
+        let bx = (o.x as usize) / 4;
+        let by = (o.y as usize) / 4;
+        if let Some(bucket) = buckets.iter_mut().find(|b| b.0 == bx && b.1 == by) {
+            bucket.2.push(o.id);
+        } else {
+            buckets.push((bx, by, vec![o.id]));
+        }
+    }
+    world.colonies.clear();
+    for (index, (_bx, _by, members)) in buckets.into_iter().enumerate() {
+        let mut sx = 0.0;
+        let mut sy = 0.0;
+        for id in &members {
+            if let Some(o) = world.organisms.iter().find(|o| o.id == *id) {
+                sx += o.x;
+                sy += o.y;
+            }
+        }
+        let count = members.len().max(1) as f32;
+        world.colonies.push(Colony {
+            id: index as u64 + 1,
+            kind: Colony::kind_for(world.visual_style),
+            x: sx / count,
+            y: sy / count,
+            members,
+        });
+    }
+
+    match world.level {
+        crate::types::LifeLevel::Molecular => {
+            if world.fidelity == crate::types::Fidelity::Full {
+                step_molecules(world, dt);
+            }
+        }
+        crate::types::LifeLevel::Unicellular => {
+            for o in &mut world.organisms {
+                let (gx, gy) = chemotaxis(
+                    &world.env, o.x, o.y,
+                    world.config.grid_width, world.config.grid_height,
+                );
+                o.x = (o.x + gx * dt * 2.0).clamp(0.0, world.config.grid_width as f32 - 1.0);
+                o.y = (o.y + gy * dt * 2.0).clamp(0.0, world.config.grid_height as f32 - 1.0);
+            }
+        }
+        crate::types::LifeLevel::Multicellular => {
+            for colony in &world.colonies {
+                let x = (colony.x as usize).min(world.config.grid_width - 1);
+                let y = (colony.y as usize).min(world.config.grid_height - 1);
+                let bonus = 0.01 * colony.members.len() as f32 * dt;
+                world.env.add_substrate(Substrate::AminoAcids, x, y, bonus);
+            }
+        }
+    }
+}
+
+fn step_molecules(world: &mut World, dt: f32) {
+    for molecule in &mut world.molecules {
+        let substrate = SUBSTRATES[molecule.substrate];
+        let x = (molecule.x as usize).min(world.config.grid_width - 1);
+        let y = (molecule.y as usize).min(world.config.grid_height - 1);
+        let propensity = world.env.substrate(substrate, x, y) / 10.0;
+        let counts = [molecule.count];
+        let next = crate::stochastic::gillespie_step(
+            &counts, &[-1], &[propensity], &mut world.rng, dt,
+        );
+        molecule.count = next[0];
+    }
+}
+
+pub fn chemotaxis(
+    env: &crate::physics::Environment, x: f32, y: f32, width: usize, height: usize,
+) -> (f32, f32) {
+    let cx = (x.clamp(0.0, width as f32 - 1.0)) as usize;
+    let cy = (y.clamp(0.0, height as f32 - 1.0)) as usize;
+    let left = env.substrate(Substrate::Glucose, cx.saturating_sub(1), cy);
+    let right = env.substrate(Substrate::Glucose, (cx + 1).min(width - 1), cy);
+    let up = env.substrate(Substrate::Glucose, cx, cy.saturating_sub(1));
+    let down = env.substrate(Substrate::Glucose, cx, (cy + 1).min(height - 1));
+    ((right - left) * 0.5, (down - up) * 0.5)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
