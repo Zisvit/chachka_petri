@@ -1,0 +1,9 @@
+[package]
+name = "chachka-term"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+chachka-core = { path = "../chachka-core" }
+ratatui = "0.29"
+crossterm = "0.28"

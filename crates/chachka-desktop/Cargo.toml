@@ -1,0 +1,11 @@
+[package]
+name = "chachka-desktop"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+chachka-core = { path = "../chachka-core" }
+eframe = "0.29"
+egui = "0.29"
+egui_plot = "0.29"
+serde = { version = "1", features = ["derive"] }

@@ -1,0 +1,11 @@
+[package]
+name = "chachka-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+rand = "0.8"
+thiserror = "1"
+
+[dev-dependencies]
+criterion = "0.5"
