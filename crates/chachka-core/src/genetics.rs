@@ -27,6 +27,11 @@ impl Genome {
     }
 
     pub fn mutate<R: Rng>(&self, rng: &mut R, strength: f32) -> Self {
+        let strength = if strength.is_finite() && strength >= 0.0 {
+            strength
+        } else {
+            0.0
+        };
         let mut traits = self.traits;
         for t in traits.iter_mut() {
             *t = (*t + rng.gen_range(-strength..=strength)).clamp(0.0, 1.0);
@@ -64,5 +69,20 @@ mod tests {
     fn distance_is_zero_for_identical_genomes() {
         let g = Genome::from_traits([0.2, 0.3, 0.4, 0.5, 0.6]);
         assert_eq!(g.distance(&g.clone()), 0.0);
+    }
+
+    #[test]
+    fn mutation_ignores_invalid_strength() {
+        let g = Genome::from_traits([0.5; 5]);
+        let mut zero = rand::rngs::StdRng::seed_from_u64(42);
+        let expected = g.mutate(&mut zero, 0.0);
+
+        let mut negative = rand::rngs::StdRng::seed_from_u64(42);
+        let with_negative = g.mutate(&mut negative, -0.1);
+        assert_eq!(with_negative.traits, expected.traits);
+
+        let mut nan = rand::rngs::StdRng::seed_from_u64(42);
+        let with_nan = g.mutate(&mut nan, f32::NAN);
+        assert_eq!(with_nan.traits, expected.traits);
     }
 }
