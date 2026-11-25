@@ -1,7 +1,27 @@
 use crate::App;
 use chachka_core::life::{CellBody, Colony, ColonyKind};
-use chachka_core::{LifeLevel, VisualStyle};
+use chachka_core::{LifeLevel, UiTheme, VisualStyle};
 use egui::{Color32, Painter, Pos2, Stroke, Vec2};
+
+fn palette(theme: UiTheme) -> (Color32, Color32, Color32) {
+    match theme {
+        UiTheme::DarkMicroscope => (
+            Color32::from_rgb(12, 28, 18),
+            Color32::from_rgb(90, 127, 106),
+            Color32::from_rgb(127, 224, 160),
+        ),
+        UiTheme::LabConsole => (
+            Color32::from_rgb(20, 26, 34),
+            Color32::from_rgb(150, 160, 175),
+            Color32::from_rgb(230, 180, 90),
+        ),
+        UiTheme::BioNeon => (
+            Color32::from_rgb(14, 10, 28),
+            Color32::from_rgb(120, 90, 200),
+            Color32::from_rgb(80, 230, 255),
+        ),
+    }
+}
 
 pub fn style_label(level: LifeLevel, style: VisualStyle) -> &'static str {
     use chachka_core::{LifeLevel, VisualStyle};
@@ -140,6 +160,7 @@ fn draw_colony(
 }
 
 pub fn show(ui: &mut egui::Ui, app: &mut App) {
+    let (bg, border, accent) = palette(app.theme);
     let (rect, response) = ui.allocate_exact_size(
         ui.available_size_before_wrap(),
         egui::Sense::click_and_drag(),
@@ -147,12 +168,8 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
     let painter = Painter::new(ui.ctx().clone(), ui.layer_id(), rect);
     let center = rect.center();
     let radius = rect.width().min(rect.height()) * 0.46;
-    painter.circle_filled(center, radius, Color32::from_rgb(12, 28, 18));
-    painter.circle_stroke(
-        center,
-        radius,
-        Stroke::new(2.0, Color32::from_rgb(90, 127, 106)),
-    );
+    painter.circle_filled(center, radius, bg);
+    painter.circle_stroke(center, radius, Stroke::new(2.0, border));
 
     let view = app.world.view();
     let colors: std::collections::HashMap<chachka_core::SpeciesId, Color32> = view
@@ -165,6 +182,9 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
     let w = view.field_width as f32;
     let h = view.field_height as f32;
 
+    // Nutrient gradient: each substrate field cell is tinted with the theme
+    // accent and an alpha proportional to the local substrate value, so rich
+    // patches glow brighter than depleted ones. Drawn beneath all organisms.
     for (i, value) in view.substrate.iter().enumerate() {
         if *value < 0.05 {
             continue;
@@ -173,11 +193,28 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
         let y = (i / view.field_width) as f32;
         let p = map(center, radius, x, y, w, h);
         let intensity = (*value / 2.0).clamp(0.0, 1.0);
-        painter.circle_filled(
-            p,
-            2.0,
-            Color32::from_rgba_unmultiplied(80, 160, 90, (intensity * 60.0) as u8),
+        let nutrient = Color32::from_rgba_unmultiplied(
+            accent.r(),
+            accent.g(),
+            accent.b(),
+            (intensity * 60.0) as u8,
         );
+        painter.circle_filled(p, 2.0 + intensity, nutrient);
+    }
+
+    // BioNeon gets an under/over-glow: a larger translucent halo is painted
+    // behind and around every organism using the theme accent.
+    if app.theme == UiTheme::BioNeon {
+        let under = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 32);
+        let over = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 70);
+        for organism in &view.organisms {
+            let p = map(center, radius, organism.x, organism.y, w, h);
+            painter.circle_filled(p, 12.0, under);
+        }
+        for organism in &view.organisms {
+            let p = map(center, radius, organism.x, organism.y, w, h);
+            painter.circle_stroke(p, 9.0, Stroke::new(1.5, over));
+        }
     }
 
     let style = view.visual_style;
@@ -222,7 +259,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
                 .copied()
                 .and_then(|id| organisms.get(&id))
                 .and_then(|o| colors.get(&o.species_id).copied())
-                .unwrap_or(Color32::LIGHT_GREEN);
+                .unwrap_or(accent);
             draw_colony(&painter, colony, color, w, h, center, radius);
         }
     } else {
@@ -231,10 +268,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
             let Some(organism) = organisms.get(&cell.organism_id) else {
                 continue;
             };
-            let color = colors
-                .get(&organism.species_id)
-                .copied()
-                .unwrap_or(Color32::LIGHT_GREEN);
+            let color = colors.get(&organism.species_id).copied().unwrap_or(accent);
             let p = map(center, radius, organism.x, organism.y, w, h);
             draw_body(&painter, p, cell, color, style);
         }
