@@ -46,7 +46,7 @@ impl Organism {
     }
 
     pub fn try_divide(&mut self, child_id: OrganismId) -> Option<Organism> {
-        if self.mass < 1.0 || self.energy < 0.2 {
+        if !self.alive || self.mass < 1.0 || self.energy < 0.2 {
             return None;
         }
         self.mass = 0.5;
@@ -89,5 +89,14 @@ mod tests {
             if !alive { break; }
         }
         assert!(!alive);
+    }
+
+    #[test]
+    fn dead_organisms_do_not_divide() {
+        let mut o = Organism::new(1, 1, Genome::from_traits([0.5; 5]), 4.0, 4.0);
+        o.mass = 2.0;
+        o.energy = 1.0;
+        o.alive = false;
+        assert!(o.try_divide(2).is_none());
     }
 }
