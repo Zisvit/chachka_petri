@@ -32,3 +32,7 @@ cargo run -p chachka-term      # терминальная версия
 cargo test --workspace
 cargo bench -p chachka-core
 ```
+
+## Git
+
+В этом репозитории не настроен удалённый сервер (remote). Если нужно опубликовать изменения, добавь origin командой `git remote add origin <URL>`; URL может быть указан только владельцем репозитория.
