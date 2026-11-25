@@ -55,9 +55,11 @@ pub fn step_world(world: &mut World, dt: f32) -> Result<Vec<StepEvent>, ChachkaE
     crate::speciation::update(world);
 
     if let Some(threshold) = crate::life::level_up_threshold(world.level) {
-        if world.complexity() >= threshold {
+        let complexity = world.complexity();
+        if complexity >= threshold && complexity >= world.level_hold_until {
             if let Some(next_level) = world.level.next() {
                 world.level = next_level;
+                world.level_hold_until = complexity + 2.0;
                 world.events.push(StepEvent::LevelChanged(next_level));
             }
         }

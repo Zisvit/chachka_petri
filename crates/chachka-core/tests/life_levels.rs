@@ -57,3 +57,24 @@ fn long_run_is_deterministic_in_every_level() {
         assert_eq!(a.view().colonies.len(), b.view().colonies.len());
     }
 }
+
+#[test]
+fn manual_downgrade_is_not_immediately_reverted() {
+    let mut world = chachka_core::World::new(chachka_core::WorldConfig {
+        seed: 31,
+        grid_width: 24,
+        grid_height: 24,
+        fidelity: chachka_core::Fidelity::Full,
+        initial_species: vec![chachka_core::SpeciesSeed {
+            name: "A".into(), color: [100, 200, 100],
+            traits: [0.5; 5], count: 30,
+        }],
+    });
+    for _ in 0..300 { world.step(0.05).unwrap(); }
+    if world.view().level == LifeLevel::Molecular {
+        return; // complexity did not rise enough in this seed; nothing to assert
+    }
+    world.apply(Command::SetLevel(LifeLevel::Molecular)).unwrap();
+    world.step(0.05).unwrap();
+    assert_eq!(world.view().level, LifeLevel::Molecular);
+}
