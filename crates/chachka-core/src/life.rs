@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::types::{LifeLevel, OrganismId, Substrate, VisualStyle};
 
 pub const LEVEL_UP_UNICELLULAR: f32 = 4.0;
@@ -68,35 +70,42 @@ pub fn sync(world: &mut World, dt: f32) {
         });
     }
 
-    // Deterministic spatial buckets (Vec scan; no HashMap iteration).
-    let mut buckets: Vec<(usize, usize, Vec<crate::types::OrganismId>)> = Vec::new();
+    let mut positions: HashMap<crate::types::OrganismId, (f32, f32)> = HashMap::new();
     for o in &world.organisms {
-        let bx = (o.x as usize) / 4;
-        let by = (o.y as usize) / 4;
-        if let Some(bucket) = buckets.iter_mut().find(|b| b.0 == bx && b.1 == by) {
-            bucket.2.push(o.id);
-        } else {
-            buckets.push((bx, by, vec![o.id]));
-        }
+        positions.insert(o.id, (o.x, o.y));
     }
+
+    let mut buckets: HashMap<(usize, usize), Vec<crate::types::OrganismId>> = HashMap::new();
+    for o in &world.organisms {
+        let key = ((o.x / 8.0) as usize, (o.y / 8.0) as usize);
+        buckets.entry(key).or_default().push(o.id);
+    }
+    let mut keys: Vec<(usize, usize)> = buckets.keys().copied().collect();
+    keys.sort_unstable();
+
+    let mut next_colony_id = 1u64;
     world.colonies.clear();
-    for (index, (_bx, _by, members)) in buckets.into_iter().enumerate() {
-        let mut sx = 0.0;
-        let mut sy = 0.0;
+    for key in keys {
+        let members = buckets[&key].clone();
+        if members.len() < 3 {
+            continue;
+        }
+        let (mut sx, mut sy) = (0.0_f32, 0.0_f32);
         for id in &members {
-            if let Some(o) = world.organisms.iter().find(|o| o.id == *id) {
-                sx += o.x;
-                sy += o.y;
+            if let Some(&(x, y)) = positions.get(id) {
+                sx += x;
+                sy += y;
             }
         }
-        let count = members.len().max(1) as f32;
+        let n = members.len() as f32;
         world.colonies.push(Colony {
-            id: index as u64 + 1,
+            id: next_colony_id,
             kind: Colony::kind_for(world.visual_style),
-            x: sx / count,
-            y: sy / count,
+            x: sx / n,
+            y: sy / n,
             members,
         });
+        next_colony_id += 1;
     }
 
     match world.level {
@@ -162,5 +171,28 @@ mod tests {
     #[allow(clippy::assertions_on_constants)]
     fn thresholds_are_ordered() {
         assert!(LEVEL_UP_UNICELLULAR < LEVEL_UP_MULTICELLULAR);
+    }
+
+    #[test]
+    fn colonies_have_centroids_inside_the_dish() {
+        use crate::types::{Fidelity, SpeciesSeed};
+        use crate::{World, WorldConfig};
+        let mut world = World::new(WorldConfig {
+            seed: 5,
+            grid_width: 16,
+            grid_height: 16,
+            fidelity: Fidelity::Fast,
+            initial_species: vec![SpeciesSeed {
+                name: "A".into(), color: [100, 100, 100],
+                traits: [0.5; 5], count: 40,
+            }],
+        });
+        super::sync(&mut world, 0.05);
+        assert!(!world.colonies.is_empty());
+        for c in &world.colonies {
+            assert!(c.x >= 0.0 && c.x <= 16.0);
+            assert!(c.y >= 0.0 && c.y <= 16.0);
+            assert!(!c.members.is_empty());
+        }
     }
 }
