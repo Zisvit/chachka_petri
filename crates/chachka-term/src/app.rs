@@ -40,10 +40,13 @@ mod dish {
 }
 
 use chachka_core::world::WorldView;
-use chachka_core::{Command, Fidelity, LifeLevel, SpeciesSeed, VisualStyle, World, WorldConfig};
+use chachka_core::{
+    Command, Fidelity, LifeLevel, SpeciesSeed, UiTheme, VisualStyle, World, WorldConfig,
+};
 use crossterm::event::{self, Event, KeyCode};
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout};
+use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph};
 use ratatui::Terminal;
@@ -95,6 +98,35 @@ fn style_from_token(token: &str) -> VisualStyle {
     }
 }
 
+fn theme_path() -> PathBuf {
+    setting_path(".chachka_petri_theme")
+}
+
+fn load_theme() -> UiTheme {
+    let raw = std::fs::read_to_string(theme_path()).unwrap_or_default();
+    theme_from_token(&raw)
+}
+
+fn persist_theme(theme: UiTheme) {
+    let _ = std::fs::write(theme_path(), theme_to_token(theme));
+}
+
+fn theme_to_token(theme: UiTheme) -> &'static str {
+    theme.as_str()
+}
+
+fn theme_from_token(raw: &str) -> UiTheme {
+    UiTheme::from_str(raw)
+}
+
+fn theme_accent(theme: UiTheme) -> Color {
+    match theme {
+        UiTheme::DarkMicroscope => Color::Rgb(127, 224, 160),
+        UiTheme::LabConsole => Color::Rgb(230, 180, 90),
+        UiTheme::BioNeon => Color::Rgb(80, 230, 255),
+    }
+}
+
 fn load_settings(world: &mut World) {
     if let Ok(text) = std::fs::read_to_string(setting_path(".chachka_petri_level")) {
         let _ = world.apply(Command::SetLevel(level_from_token(&text)));
@@ -129,6 +161,7 @@ pub fn run() -> io::Result<()> {
         }],
     });
     load_settings(&mut world);
+    let mut theme = load_theme();
     let mut last = Instant::now();
     let mut show_help = false;
 
@@ -156,7 +189,11 @@ pub fn run() -> io::Result<()> {
             let h = chunks[0].height.saturating_sub(2) as usize;
             let art = dish::render(&grid, view.field_width, view.field_height, w, h);
             f.render_widget(
-                Paragraph::new(art).block(Block::bordered().title("Чашка Петри")),
+                Paragraph::new(art).block(
+                    Block::bordered()
+                        .title("Чашка Петри")
+                        .border_style(Style::default().fg(theme_accent(theme))),
+                ),
                 chunks[0],
             );
 
@@ -166,6 +203,7 @@ pub fn run() -> io::Result<()> {
                     view.level.as_str(),
                     view.visual_style
                 )),
+                Line::from(format!("Тема: {}", theme.as_str())),
                 Line::from(format!(
                     "Сложность: {:.2} · Поколения: {}",
                     view.complexity, view.generations
@@ -183,6 +221,7 @@ pub fn run() -> io::Result<()> {
                 side.push(Line::from("q - выход, space - пауза, +/- - скорость"));
                 side.push(Line::from("m - мутаген, a - штамм, r - сброс"));
                 side.push(Line::from("1/2/3 - уровень, s - стиль, h - помощь"));
+                side.push(Line::from("t - тема"));
             }
             f.render_widget(
                 Paragraph::new(side).block(Block::bordered().title("Монитор")),
@@ -245,6 +284,14 @@ pub fn run() -> io::Result<()> {
                         let _ = world.apply(Command::SetVisualStyle(next));
                         persist_view(world.view().level, next);
                     }
+                    KeyCode::Char('t') => {
+                        theme = match theme {
+                            UiTheme::DarkMicroscope => UiTheme::LabConsole,
+                            UiTheme::LabConsole => UiTheme::BioNeon,
+                            UiTheme::BioNeon => UiTheme::DarkMicroscope,
+                        };
+                        persist_theme(theme);
+                    }
                     KeyCode::Char('h') => show_help = !show_help,
                     _ => {}
                 }
@@ -273,6 +320,17 @@ mod tests {
     fn style_tokens_round_trip() {
         for style in [VisualStyle::A, VisualStyle::B, VisualStyle::C] {
             assert_eq!(style_from_token(style_to_token(style)), style);
+        }
+    }
+
+    #[test]
+    fn theme_tokens_round_trip() {
+        for theme in [
+            UiTheme::DarkMicroscope,
+            UiTheme::LabConsole,
+            UiTheme::BioNeon,
+        ] {
+            assert_eq!(theme_from_token(theme_to_token(theme)), theme);
         }
     }
 }
