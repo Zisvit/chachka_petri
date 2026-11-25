@@ -52,13 +52,25 @@ fn setting_path(name: &str) -> PathBuf {
     home.join(name)
 }
 
-#[cfg(test)]
 fn level_to_token(level: LifeLevel) -> &'static str {
     match level {
         LifeLevel::Molecular => "molecular",
         LifeLevel::Unicellular => "unicellular",
         LifeLevel::Multicellular => "multicellular",
     }
+}
+
+fn style_to_token(style: VisualStyle) -> &'static str {
+    match style {
+        VisualStyle::A => "A",
+        VisualStyle::B => "B",
+        VisualStyle::C => "C",
+    }
+}
+
+fn persist_view(level: LifeLevel, style: VisualStyle) {
+    let _ = std::fs::write(setting_path(".chachka_petri_level"), level_to_token(level));
+    let _ = std::fs::write(setting_path(".chachka_petri_style"), style_to_token(style));
 }
 
 fn level_from_token(token: &str) -> LifeLevel {
@@ -197,13 +209,19 @@ pub fn run() -> io::Result<()> {
                         load_settings(&mut world);
                     }
                     KeyCode::Char('1') => {
-                        let _ = world.apply(Command::SetLevel(LifeLevel::Molecular));
+                        let level = LifeLevel::Molecular;
+                        let _ = world.apply(Command::SetLevel(level));
+                        persist_view(level, world.view().visual_style);
                     }
                     KeyCode::Char('2') => {
-                        let _ = world.apply(Command::SetLevel(LifeLevel::Unicellular));
+                        let level = LifeLevel::Unicellular;
+                        let _ = world.apply(Command::SetLevel(level));
+                        persist_view(level, world.view().visual_style);
                     }
                     KeyCode::Char('3') => {
-                        let _ = world.apply(Command::SetLevel(LifeLevel::Multicellular));
+                        let level = LifeLevel::Multicellular;
+                        let _ = world.apply(Command::SetLevel(level));
+                        persist_view(level, world.view().visual_style);
                     }
                     KeyCode::Char('s') => {
                         let next = match world.view().visual_style {
@@ -212,6 +230,7 @@ pub fn run() -> io::Result<()> {
                             VisualStyle::C => VisualStyle::A,
                         };
                         let _ = world.apply(Command::SetVisualStyle(next));
+                        persist_view(world.view().level, next);
                     }
                     KeyCode::Char('h') => show_help = !show_help,
                     _ => {}
@@ -230,6 +249,13 @@ mod tests {
     fn persisted_level_tokens_round_trip() {
         for level in [LifeLevel::Molecular, LifeLevel::Unicellular, LifeLevel::Multicellular] {
             assert_eq!(level_from_token(level_to_token(level)), level);
+        }
+    }
+
+    #[test]
+    fn style_tokens_round_trip() {
+        for style in [VisualStyle::A, VisualStyle::B, VisualStyle::C] {
+            assert_eq!(style_from_token(style_to_token(style)), style);
         }
     }
 }
