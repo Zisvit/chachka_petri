@@ -31,8 +31,8 @@ pub fn step_world(world: &mut World, dt: f32) -> Result<Vec<StepEvent>, ChachkaE
         let food = world.env.substrate(Substrate::Glucose, x, y);
         o.uptake(food, temp, ph, dt);
         let consumed = food.min(0.05 * o.mass * dt);
-        world.env.add_substrate(Substrate::Glucose, x, y, -consumed);
-        world.env.add_substrate(Substrate::AminoAcids, x, y, consumed * 0.2);
+        world.env.add_substrate(Substrate::Glucose, x, y, -consumed)?;
+        world.env.add_substrate(Substrate::AminoAcids, x, y, consumed * 0.2)?;
 
         let motility = o.genome.traits[2];
         o.x = (o.x + (motility - 0.5) * dt * 2.0).clamp(0.0, width as f32 - 1.0);
@@ -53,7 +53,7 @@ pub fn step_world(world: &mut World, dt: f32) -> Result<Vec<StepEvent>, ChachkaE
     world.organisms.extend(newborns);
     world.next_org_id = next_id;
 
-    crate::ecology::interact(world);
+    crate::ecology::interact(world)?;
     crate::speciation::update(world);
 
     if let Some(threshold) = crate::life::level_up_threshold(world.level) {
@@ -66,7 +66,7 @@ pub fn step_world(world: &mut World, dt: f32) -> Result<Vec<StepEvent>, ChachkaE
             }
         }
     }
-    life::sync(world, dt);
+    life::sync(world, dt)?;
 
     world.time += dt as f64;
     let events = world.events.clone();

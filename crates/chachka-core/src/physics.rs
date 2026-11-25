@@ -83,10 +83,26 @@ impl Environment {
         self.substrate_fields[&s].get(x, y)
     }
 
-    pub fn add_substrate(&mut self, s: Substrate, x: usize, y: usize, amount: f32) {
+    pub fn add_substrate(
+        &mut self, s: Substrate, x: usize, y: usize, amount: f32,
+    ) -> Result<(), ChachkaError> {
+        if !amount.is_finite() {
+            return Err(ChachkaError::InvalidParam(
+                "amount", f32::NEG_INFINITY, f32::INFINITY, amount,
+            ));
+        }
+        let max_x = self.temperature_field.width.saturating_sub(1) as f32;
+        if x as f32 > max_x {
+            return Err(ChachkaError::InvalidParam("x", 0.0, max_x, x as f32));
+        }
+        let max_y = self.temperature_field.height.saturating_sub(1) as f32;
+        if y as f32 > max_y {
+            return Err(ChachkaError::InvalidParam("y", 0.0, max_y, y as f32));
+        }
         let field = self.substrate_fields.get_mut(&s).unwrap();
         let next = (field.get(x, y) + amount).clamp(0.0, 10.0);
         field.set(x, y, next);
+        Ok(())
     }
 
     pub fn set_param(&mut self, p: Param, value: f32) -> Result<(), ChachkaError> {
@@ -151,5 +167,15 @@ mod tests {
         let mut env = Environment::new(8, 8);
         for _ in 0..10 { env.step(0.05).unwrap(); }
         for v in &env.temperature_field.data { assert!(v.is_finite()); }
+    }
+
+    #[test]
+    fn add_substrate_rejects_invalid_amounts_and_coordinates() {
+        let mut env = Environment::new(4, 4);
+        assert!(env.add_substrate(Substrate::Glucose, 1, 1, f32::NAN).is_err());
+        assert!(env.add_substrate(Substrate::Glucose, 1, 1, f32::INFINITY).is_err());
+        assert!(env.add_substrate(Substrate::Glucose, 4, 1, 1.0).is_err());
+        assert!(env.add_substrate(Substrate::Glucose, 1, 4, 1.0).is_err());
+        assert!(env.add_substrate(Substrate::Glucose, 1, 1, 1.0).is_ok());
     }
 }

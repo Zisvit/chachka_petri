@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::types::{LifeLevel, OrganismId, Substrate, VisualStyle};
+use crate::types::{ChachkaError, LifeLevel, OrganismId, Substrate, VisualStyle};
 
 pub const LEVEL_UP_UNICELLULAR: f32 = 4.0;
 pub const LEVEL_UP_MULTICELLULAR: f32 = 7.0;
@@ -59,7 +59,7 @@ pub fn level_up_threshold(level: LifeLevel) -> Option<f32> {
 use crate::world::World;
 
 /// Rebuild rendering layers and apply the rules of the active level.
-pub fn sync(world: &mut World, dt: f32) {
+pub fn sync(world: &mut World, dt: f32) -> Result<(), ChachkaError> {
     world.cells.clear();
     for o in &world.organisms {
         world.cells.push(CellBody {
@@ -129,10 +129,11 @@ pub fn sync(world: &mut World, dt: f32) {
                 let x = (colony.x as usize).min(world.config.grid_width - 1);
                 let y = (colony.y as usize).min(world.config.grid_height - 1);
                 let bonus = 0.01 * colony.members.len() as f32 * dt;
-                world.env.add_substrate(Substrate::AminoAcids, x, y, bonus);
+                world.env.add_substrate(Substrate::AminoAcids, x, y, bonus)?;
             }
         }
     }
+    Ok(())
 }
 
 fn step_molecules(world: &mut World, dt: f32) {
@@ -187,7 +188,7 @@ mod tests {
                 traits: [0.5; 5], count: 40,
             }],
         });
-        super::sync(&mut world, 0.05);
+        super::sync(&mut world, 0.05).unwrap();
         assert!(!world.colonies.is_empty());
         for c in &world.colonies {
             assert!(c.x >= 0.0 && c.x <= 16.0);
