@@ -242,8 +242,12 @@ impl eframe::App for App {
 
         let speed = self.params.speed;
         if !self.world.paused {
-            let dt = (ctx.input(|i| i.stable_dt)).min(0.05) * speed;
-            let _ = self.world.step(dt);
+            let mut remaining = (ctx.input(|i| i.stable_dt)).min(0.05) * speed;
+            while remaining > 0.0 {
+                let dt = remaining.min(1.0);
+                let _ = self.world.step(dt);
+                remaining -= dt;
+            }
         }
         ctx.request_repaint();
     }

@@ -9,6 +9,10 @@ pub fn step_world(world: &mut World, dt: f32) -> Result<Vec<StepEvent>, ChachkaE
         return Ok(Vec::new());
     }
 
+    if !dt.is_finite() || dt <= 0.0 || dt > 1.0 {
+        return Err(ChachkaError::InvalidParam("dt", 0.0, 1.0, dt));
+    }
+
     world.env.step(dt)?;
     let temp = world.env.temperature();
     let ph = world.env.ph();
@@ -66,5 +70,48 @@ pub fn step_world(world: &mut World, dt: f32) -> Result<Vec<StepEvent>, ChachkaE
         Ok(events)
     } else {
         Err(ChachkaError::Instability(world.time as u64))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::{Fidelity, SpeciesSeed};
+    use crate::{World, WorldConfig};
+
+    fn world() -> World {
+        World::new(WorldConfig {
+            seed: 3,
+            grid_width: 8,
+            grid_height: 8,
+            fidelity: Fidelity::Fast,
+            initial_species: vec![SpeciesSeed {
+                name: "test".into(), color: [100, 100, 100],
+                traits: [0.5; 5], count: 4,
+            }],
+        })
+    }
+
+    #[test]
+    fn rejects_invalid_dt() {
+        let mut w = world();
+        assert!(matches!(
+            w.step(f32::NAN), Err(ChachkaError::InvalidParam("dt", 0.0, 1.0, _))
+        ));
+        assert!(matches!(
+            w.step(0.0), Err(ChachkaError::InvalidParam("dt", 0.0, 1.0, _))
+        ));
+        assert!(matches!(
+            w.step(-1.0), Err(ChachkaError::InvalidParam("dt", 0.0, 1.0, _))
+        ));
+        assert!(matches!(
+            w.step(2.0), Err(ChachkaError::InvalidParam("dt", 0.0, 1.0, _))
+        ));
+    }
+
+    #[test]
+    fn accepts_valid_dt() {
+        let mut w = world();
+        assert!(w.step(0.05).is_ok());
     }
 }
