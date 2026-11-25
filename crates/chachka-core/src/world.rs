@@ -28,6 +28,7 @@ pub struct World {
     pub time: f64,
     pub speed: f32,
     pub paused: bool,
+    pub auto_level: bool,
     pub fidelity: Fidelity,
     pub events: Vec<StepEvent>,
     pub journal: Vec<Command>,
@@ -51,6 +52,7 @@ pub struct WorldView<'a> {
     pub field_width: usize,
     pub field_height: usize,
     pub events: &'a [StepEvent],
+    pub auto_level: bool,
     pub level: LifeLevel,
     pub visual_style: VisualStyle,
     pub generations: u64,
@@ -94,6 +96,7 @@ impl World {
             time: 0.0,
             speed: 1.0,
             paused: false,
+            auto_level: true,
             fidelity: config.fidelity,
             events: Vec::new(),
             journal: Vec::new(),
@@ -220,6 +223,7 @@ impl World {
                     self.level = *level;
                     self.level_hold_until = self.complexity() + 2.0;
                     self.events.push(StepEvent::LevelChanged(*level));
+                    self.auto_level = false;
                 }
             }
             Command::SetVisualStyle(style) => self.visual_style = *style,
@@ -236,7 +240,7 @@ impl World {
                 self.fidelity = *f;
                 self.config.fidelity = *f;
             }
-            Command::SetAutoLevel(_) => {}
+            Command::SetAutoLevel(enabled) => self.auto_level = *enabled,
             Command::Reset(seed) => {
                 let fresh = World::new(WorldConfig {
                     seed: *seed,
@@ -355,6 +359,7 @@ impl World {
             field_width: self.config.grid_width,
             field_height: self.config.grid_height,
             events: &self.events,
+            auto_level: self.auto_level,
             level: self.level,
             visual_style: self.visual_style,
             generations: self.generations,
@@ -510,5 +515,23 @@ mod tests {
         w.apply(Command::StepOnce).unwrap();
         assert!((w.time - before - 0.05).abs() < 1e-6);
         assert!(w.paused);
+    }
+
+    #[test]
+    fn auto_level_is_enabled_by_default() {
+        let w = base_world(1);
+        assert!(w.auto_level);
+        assert!(w.view().auto_level);
+    }
+
+    #[test]
+    fn manual_level_switch_disables_auto_level_until_reenabled() {
+        let mut w = base_world(1);
+        w.apply(Command::SetLevel(LifeLevel::Unicellular)).unwrap();
+        assert!(!w.auto_level);
+        assert!(!w.view().auto_level);
+        w.apply(Command::SetAutoLevel(true)).unwrap();
+        assert!(w.auto_level);
+        assert!(w.view().auto_level);
     }
 }
