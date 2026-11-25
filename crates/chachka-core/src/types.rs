@@ -205,6 +205,7 @@ pub enum Command {
     Resume,
     StepOnce,
     SetFidelity(Fidelity),
+    SetAutoLevel(bool),
     SetLevel(LifeLevel),
     SetVisualStyle(VisualStyle),
     Reset(u64),
@@ -285,5 +286,11 @@ mod tests {
             assert_eq!(UiTheme::from_str(theme.as_str()), theme);
         }
         assert_eq!(UiTheme::default(), UiTheme::DarkMicroscope);
+    }
+
+    #[test]
+    fn auto_level_command_exists() {
+        let cmd = Command::SetAutoLevel(false);
+        assert!(matches!(cmd, Command::SetAutoLevel(false)));
     }
 }

@@ -236,6 +236,7 @@ impl World {
                 self.fidelity = *f;
                 self.config.fidelity = *f;
             }
+            Command::SetAutoLevel(_) => {}
             Command::Reset(seed) => {
                 let fresh = World::new(WorldConfig {
                     seed: *seed,
