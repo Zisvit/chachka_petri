@@ -142,6 +142,14 @@ impl World {
             Command::SetSubstrate(s, v) => self.env.set_substrate(*s, *v)?,
             Command::AddSpecies(seed) => self.add_species(seed.clone()),
             Command::InjectMutagen { strength, region } => {
+                if !strength.is_finite() || *strength < 0.0 {
+                    return Err(ChachkaError::InvalidParam(
+                        "mutagen strength",
+                        0.0,
+                        f32::MAX,
+                        *strength,
+                    ));
+                }
                 for o in &mut self.organisms {
                     let inside = region.map_or(true, |r| {
                         (o.x as usize) >= r.x && (o.x as usize) < r.x + r.w
@@ -426,5 +434,25 @@ mod tests {
         assert!(w.paused);
         assert!(w.time > t0);
         assert_eq!(events.len(), w.view().events.len());
+    }
+
+    #[test]
+    fn inject_mutagen_rejects_invalid_strength_without_journaling() {
+        let mut w = base_world(1);
+        let before = w.journal.len();
+        assert!(w
+            .apply(Command::InjectMutagen {
+                strength: -0.1,
+                region: None,
+            })
+            .is_err());
+        assert_eq!(w.journal.len(), before);
+        assert!(w
+            .apply(Command::InjectMutagen {
+                strength: f32::NAN,
+                region: None,
+            })
+            .is_err());
+        assert_eq!(w.journal.len(), before);
     }
 }
