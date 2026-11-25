@@ -161,15 +161,22 @@ impl App {
     fn flush_commands(&mut self) {
         let commands = std::mem::take(&mut self.commands);
         for cmd in commands {
-            match self.world.apply(cmd) {
-                Ok(()) => {}
-                Err(e) => {
-                    let message = e.to_string();
-                    self.world.events.push(chachka_core::StepEvent::Error(message.clone()));
-                    self.last_error = Some(message);
-                }
+            if let Some(message) = command_error(self.world.apply(cmd)) {
+                self.world
+                    .events
+                    .push(chachka_core::StepEvent::Error(message.clone()));
+                self.last_error = Some(message);
+            } else {
+                self.last_error = None;
             }
         }
+    }
+}
+
+fn command_error(result: Result<(), chachka_core::ChachkaError>) -> Option<String> {
+    match result {
+        Ok(()) => None,
+        Err(e) => Some(e.to_string()),
     }
 }
 
@@ -304,5 +311,11 @@ mod tests {
     #[test]
     fn species_name_id_is_stable() {
         assert_eq!(egui::Id::new("species_name"), egui::Id::new("species_name"));
+    }
+
+    #[test]
+    fn command_error_is_none_only_after_success() {
+        assert!(command_error(Ok(())).is_none());
+        assert!(command_error(Err(chachka_core::ChachkaError::Instability(1))).is_some());
     }
 }
