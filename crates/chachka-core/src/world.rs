@@ -204,11 +204,10 @@ impl World {
                 self.config.fidelity = *f;
             }
             Command::Reset(seed) => {
-                let mut fresh = World::new(WorldConfig {
+                let fresh = World::new(WorldConfig {
                     seed: *seed,
                     ..self.config.clone()
                 });
-                fresh.journal = self.journal.clone();
                 *self = fresh;
             }
             Command::LoadSnapshot(snapshot) => {

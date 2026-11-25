@@ -80,3 +80,22 @@ fn snapshot_restores_full_state() {
     assert_eq!(b.view().population, a.view().population);
     assert_eq!(b.view().time, a.view().time);
 }
+
+#[test]
+fn reset_does_not_carry_old_commands() {
+    let mut w = make();
+    w.apply(Command::SetParam(chachka_core::Param::Temperature, 40.0)).unwrap();
+    let before = w.snapshot().commands.len();
+    w.apply(Command::Reset(42)).unwrap();
+    let snap = w.snapshot();
+    assert!(!snap.commands.iter().any(|c| matches!(c, Command::SetParam(..))));
+    assert_eq!(snap.commands.len(), 1);
+    assert!(before >= 1);
+}
+
+#[test]
+fn events_survive_a_successful_step() {
+    let mut w = make();
+    let events = w.step(0.05).unwrap();
+    assert_eq!(w.view().events.len(), events.len());
+}

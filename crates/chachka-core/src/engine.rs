@@ -13,6 +13,8 @@ pub fn step_world(world: &mut World, dt: f32) -> Result<Vec<StepEvent>, ChachkaE
         return Err(ChachkaError::InvalidParam("dt", 0.0, 1.0, dt));
     }
 
+    world.events.clear();
+
     world.env.step(dt)?;
     let temp = world.env.temperature();
     let ph = world.env.ph();
@@ -67,7 +69,7 @@ pub fn step_world(world: &mut World, dt: f32) -> Result<Vec<StepEvent>, ChachkaE
     life::sync(world, dt);
 
     world.time += dt as f64;
-    let events = std::mem::take(&mut world.events);
+    let events = world.events.clone();
     if !events.iter().any(|e| matches!(e, StepEvent::Error(_))) {
         Ok(events)
     } else {
