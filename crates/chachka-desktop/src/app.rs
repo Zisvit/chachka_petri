@@ -1,6 +1,6 @@
 use crate::ui;
 use chachka_core::{
-    Command, Fidelity, LifeLevel, SpeciesSeed, UiTheme, VisualStyle, World, WorldConfig,
+    Command, Fidelity, LifeLevel, SpeciesSeed, StepEvent, UiTheme, VisualStyle, World, WorldConfig,
 };
 use std::path::PathBuf;
 
@@ -168,9 +168,8 @@ impl App {
         let commands = std::mem::take(&mut self.commands);
         for cmd in commands {
             if let Some(message) = command_error(self.world.apply(cmd)) {
-                self.world
-                    .events
-                    .push(chachka_core::StepEvent::Error(message.clone()));
+                self.world.events.push(StepEvent::Error(message.clone()));
+                record_error(&mut self.event_log, &message);
                 self.last_error = Some(message);
             } else {
                 self.last_error = None;
@@ -184,6 +183,37 @@ fn command_error(result: Result<(), chachka_core::ChachkaError>) -> Option<Strin
         Ok(()) => None,
         Err(e) => Some(e.to_string()),
     }
+}
+
+const EVENT_LOG_LIMIT: usize = 200;
+
+fn event_text(event: &StepEvent) -> String {
+    match event {
+        StepEvent::Birth(id) => format!("Рождение #{}", id),
+        StepEvent::Death(id) => format!("Смерть #{}", id),
+        StepEvent::NewSpecies(id) => format!("Новый вид #{}", id),
+        StepEvent::LevelChanged(level) => format!("Уровень: {}", level.as_str()),
+        StepEvent::Warning(msg) => format!("Внимание: {}", msg),
+        StepEvent::Error(msg) => format!("Ошибка: {}", msg),
+    }
+}
+
+fn push_event_line(log: &mut Vec<String>, line: String) {
+    log.push(line);
+    if log.len() > EVENT_LOG_LIMIT {
+        let excess = log.len() - EVENT_LOG_LIMIT;
+        log.drain(..excess);
+    }
+}
+
+fn record_events(log: &mut Vec<String>, events: Vec<StepEvent>) {
+    for event in events {
+        push_event_line(log, event_text(&event));
+    }
+}
+
+fn record_error(log: &mut Vec<String>, message: &str) {
+    push_event_line(log, format!("Ошибка: {}", message));
 }
 
 impl eframe::App for App {
@@ -311,26 +341,12 @@ impl eframe::App for App {
             let mut remaining = (ctx.input(|i| i.stable_dt)).min(0.05) * speed;
             while remaining > 0.0 {
                 let dt = remaining.min(1.0);
-                let _ = self.world.step(dt);
+                match self.world.step(dt) {
+                    Ok(events) => record_events(&mut self.event_log, events),
+                    Err(e) => record_error(&mut self.event_log, &e.to_string()),
+                }
                 remaining -= dt;
             }
-        }
-        let view = self.world.view();
-        for e in view.events {
-            let text = match e {
-                chachka_core::StepEvent::Birth(id) => format!("Рождение #{}", id),
-                chachka_core::StepEvent::Death(id) => format!("Смерть #{}", id),
-                chachka_core::StepEvent::NewSpecies(id) => format!("Новый вид #{}", id),
-                chachka_core::StepEvent::LevelChanged(level) => {
-                    format!("Уровень: {}", level.as_str())
-                }
-                chachka_core::StepEvent::Warning(msg) => format!("Внимание: {}", msg),
-                chachka_core::StepEvent::Error(msg) => format!("Ошибка: {}", msg),
-            };
-            self.event_log.push(text);
-        }
-        while self.event_log.len() > 200 {
-            self.event_log.remove(0);
         }
         ctx.request_repaint();
     }
@@ -379,5 +395,48 @@ mod tests {
     fn command_error_is_none_only_after_success() {
         assert!(command_error(Ok(())).is_none());
         assert!(command_error(Err(chachka_core::ChachkaError::Instability(1))).is_some());
+    }
+
+    #[test]
+    fn event_text_matches_russian_formats() {
+        assert_eq!(event_text(&StepEvent::Birth(7)), "Рождение #7");
+        assert_eq!(event_text(&StepEvent::Death(8)), "Смерть #8");
+        assert_eq!(event_text(&StepEvent::NewSpecies(9)), "Новый вид #9");
+        assert_eq!(
+            event_text(&StepEvent::LevelChanged(LifeLevel::Unicellular)),
+            format!("Уровень: {}", LifeLevel::Unicellular.as_str())
+        );
+        assert_eq!(
+            event_text(&StepEvent::Warning("мало O2".into())),
+            "Внимание: мало O2"
+        );
+        assert_eq!(event_text(&StepEvent::Error("сбой".into())), "Ошибка: сбой");
+    }
+
+    #[test]
+    fn record_error_uses_error_format() {
+        let mut log = Vec::new();
+        record_error(&mut log, "сбой");
+        assert_eq!(log, vec!["Ошибка: сбой"]);
+    }
+
+    #[test]
+    fn record_events_appends_in_order() {
+        let mut log = vec!["- старая запись".to_string()];
+        record_events(&mut log, vec![StepEvent::Birth(1), StepEvent::Death(2)]);
+        assert_eq!(log, vec!["- старая запись", "Рождение #1", "Смерть #2"]);
+    }
+
+    #[test]
+    fn event_log_is_capped_at_200_entries() {
+        let mut log = Vec::new();
+        for i in 0..198 {
+            push_event_line(&mut log, format!(" line {}", i));
+        }
+        let events: Vec<_> = (198..203).map(StepEvent::Birth).collect();
+        record_events(&mut log, events);
+        assert_eq!(log.len(), 200);
+        assert_eq!(log[0], " line 3");
+        assert_eq!(log[199], "Рождение #202");
     }
 }
