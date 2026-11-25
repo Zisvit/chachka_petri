@@ -139,6 +139,7 @@ pub enum StepEvent {
     Error(String),
 }
 
+#[allow(clippy::large_enum_variant)] // full snapshot state is stored inline by design
 #[derive(Debug, Clone)]
 pub enum Command {
     SetParam(Param, f32),
@@ -164,6 +165,7 @@ pub struct WorldSnapshot {
     pub seed: u64,
     pub time: f64,
     pub commands: Vec<Command>,
+    pub state: Option<crate::world::SnapshotState>,
 }
 
 #[derive(Debug, thiserror::Error)]

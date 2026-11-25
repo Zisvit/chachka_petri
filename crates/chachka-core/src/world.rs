@@ -58,6 +58,25 @@ pub struct WorldView<'a> {
     pub colonies: &'a [Colony],
 }
 
+#[derive(Debug, Clone)]
+pub struct SnapshotState {
+    pub organisms: Vec<crate::organism::Organism>,
+    pub species: Vec<crate::types::Species>,
+    pub molecules: Vec<crate::life::Molecule>,
+    pub cells: Vec<crate::life::CellBody>,
+    pub colonies: Vec<crate::life::Colony>,
+    pub next_org_id: crate::types::OrganismId,
+    pub next_species_id: crate::types::SpeciesId,
+    pub generations: u64,
+    pub level: crate::types::LifeLevel,
+    pub visual_style: crate::types::VisualStyle,
+    pub level_hold_until: f32,
+    pub time: f64,
+    pub env: Environment,
+    pub rng: StdRng,
+    pub config: WorldConfig,
+}
+
 impl World {
     pub fn new(config: WorldConfig) -> Self {
         let rng = StdRng::seed_from_u64(config.seed);
@@ -193,12 +212,34 @@ impl World {
                 *self = fresh;
             }
             Command::LoadSnapshot(snapshot) => {
-                let mut fresh = World::new(WorldConfig {
-                    seed: snapshot.seed,
-                    ..self.config.clone()
-                });
-                for cmd in &snapshot.commands { fresh.apply(cmd.clone())?; }
-                *self = fresh;
+                if let Some(state) = &snapshot.state {
+                    self.config = state.config.clone();
+                    self.organisms = state.organisms.clone();
+                    self.species = state.species.clone();
+                    self.molecules = state.molecules.clone();
+                    self.cells = state.cells.clone();
+                    self.colonies = state.colonies.clone();
+                    self.next_org_id = state.next_org_id;
+                    self.next_species_id = state.next_species_id;
+                    self.generations = state.generations;
+                    self.level = state.level;
+                    self.visual_style = state.visual_style;
+                    self.level_hold_until = state.level_hold_until;
+                    self.time = state.time;
+                    self.env = state.env.clone();
+                    self.rng = state.rng.clone();
+                    self.fidelity = state.config.fidelity;
+                    self.events.clear();
+                } else {
+                    let mut fresh = World::new(WorldConfig {
+                        seed: snapshot.seed,
+                        ..self.config.clone()
+                    });
+                    for cmd in &snapshot.commands {
+                        fresh.apply(cmd.clone())?;
+                    }
+                    *self = fresh;
+                }
             }
         }
         self.journal.push(cmd);
@@ -214,6 +255,23 @@ impl World {
             seed: self.config.seed,
             time: self.time,
             commands: self.journal.clone(),
+            state: Some(SnapshotState {
+                organisms: self.organisms.clone(),
+                species: self.species.clone(),
+                molecules: self.molecules.clone(),
+                cells: self.cells.clone(),
+                colonies: self.colonies.clone(),
+                next_org_id: self.next_org_id,
+                next_species_id: self.next_species_id,
+                generations: self.generations,
+                level: self.level,
+                visual_style: self.visual_style,
+                level_hold_until: self.level_hold_until,
+                time: self.time,
+                env: self.env.clone(),
+                rng: self.rng.clone(),
+                config: self.config.clone(),
+            }),
         }
     }
 
