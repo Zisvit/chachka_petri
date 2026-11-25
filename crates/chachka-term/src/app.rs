@@ -119,7 +119,12 @@ pub fn run() -> io::Result<()> {
         let dt = now.duration_since(last).as_secs_f32().min(0.1);
         last = now;
         if !world.paused {
-            let _ = world.step(dt * world.speed);
+            let mut remaining = dt * world.speed;
+            while remaining > 0.0 {
+                let step = remaining.min(1.0);
+                let _ = world.step(step);
+                remaining -= step;
+            }
         }
 
         terminal.draw(|f| {
@@ -146,6 +151,9 @@ pub fn run() -> io::Result<()> {
                 Line::from(format!("T = {:.1}", view.temperature)),
                 Line::from(format!("Скорость = {:.1}", world.speed)),
             ];
+            for s in view.species {
+                side.push(Line::from(format!("{}: {}", s.name, s.population)));
+            }
             if show_help {
                 side.push(Line::from("q - выход, space - пауза, +/- - скорость"));
                 side.push(Line::from("m - мутаген, a - штамм, r - сброс"));
