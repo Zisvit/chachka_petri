@@ -171,12 +171,19 @@ impl App {
     fn flush_commands(&mut self) {
         let commands = std::mem::take(&mut self.commands);
         for cmd in commands {
+            // A successful reset or snapshot load starts a new run: old plot
+            // samples belong to the previous timeline and must be dropped.
+            let resets_history = matches!(cmd, Command::Reset(_) | Command::LoadSnapshot(_));
             if let Some(message) = command_error(self.world.apply(cmd)) {
                 self.world.events.push(StepEvent::Error(message.clone()));
                 record_error(&mut self.event_log, &message);
                 self.last_error = Some(message);
             } else {
                 self.last_error = None;
+                if resets_history {
+                    self.population_history.clear();
+                    self.species_history.clear();
+                }
             }
         }
     }
@@ -198,6 +205,14 @@ fn push_history(history: &mut Vec<(f64, f64)>, time: f64, value: f64) {
         let excess = history.len() - HISTORY_LIMIT;
         history.drain(..excess);
     }
+}
+
+/// Only sample when simulation time moves forward; repeated frames at the
+/// same time (paused, zero speed) must not duplicate plot points.
+fn should_sample(history: &[(f64, f64)], time: f64) -> bool {
+    history
+        .last()
+        .is_none_or(|(last_time, _)| time > *last_time)
 }
 
 fn event_text(event: &StepEvent) -> String {
@@ -361,13 +376,20 @@ impl eframe::App for App {
                 remaining -= dt;
             }
         }
-        // One sample per rendered frame, after all substeps of this frame.
-        let (time, population, species_count) = {
-            let world = &self.world;
-            (world.time, world.organisms.len(), world.species.len())
-        };
-        push_history(&mut self.population_history, time, population as f64);
-        push_history(&mut self.species_history, time, species_count as f64);
+        // Sample once after the frame's substeps, and only when simulation
+        // time actually advanced. Both histories are updated together so the
+        // two plots always share the same x values.
+        let time = self.world.time;
+        if should_sample(&self.population_history, time)
+            && should_sample(&self.species_history, time)
+        {
+            let (population, species_count) = {
+                let view = self.world.view();
+                (view.population, view.species.len())
+            };
+            push_history(&mut self.population_history, time, population as f64);
+            push_history(&mut self.species_history, time, species_count as f64);
+        }
         ctx.request_repaint();
     }
 
@@ -469,5 +491,82 @@ mod tests {
         assert_eq!(history.len(), HISTORY_LIMIT);
         assert_eq!(history.first(), Some(&(5.0, 10.0)));
         assert_eq!(history.last(), Some(&(604.0, 1208.0)));
+    }
+
+    fn test_app() -> App {
+        App {
+            world: World::new(WorldConfig {
+                seed: 42,
+                grid_width: 16,
+                grid_height: 16,
+                fidelity: Fidelity::Fast,
+                initial_species: vec![SpeciesSeed {
+                    name: "test".into(),
+                    color: [110, 220, 140],
+                    traits: [0.5; 5],
+                    count: 4,
+                }],
+            }),
+            theme: UiTheme::DarkMicroscope,
+            saved_theme: UiTheme::DarkMicroscope,
+            event_log: Vec::new(),
+            snapshots: Vec::new(),
+            saved_level: LifeLevel::Molecular,
+            saved_style: VisualStyle::A,
+            show_ui: true,
+            selected: None,
+            commands: Vec::new(),
+            params: ParamsState::default(),
+            species_name: "mutant".to_string(),
+            last_error: None,
+            population_history: vec![(1.0, 4.0)],
+            species_history: vec![(1.0, 1.0)],
+        }
+    }
+
+    #[test]
+    fn should_sample_only_on_strictly_increasing_time() {
+        let history = [(1.0, 4.0), (2.0, 5.0)];
+        assert!(should_sample(&[], 0.0));
+        assert!(!should_sample(&history, 1.0));
+        assert!(!should_sample(&history, 0.5));
+        assert!(should_sample(&history, 2.5));
+    }
+
+    #[test]
+    fn successful_reset_clears_both_histories() {
+        let mut app = test_app();
+        app.commands.push(Command::Reset(7));
+        app.flush_commands();
+        assert!(app.population_history.is_empty());
+        assert!(app.species_history.is_empty());
+        assert!(app.last_error.is_none());
+    }
+
+    #[test]
+    fn successful_snapshot_load_clears_both_histories() {
+        let mut app = test_app();
+        let snapshot = app.world.snapshot();
+        app.commands.push(Command::LoadSnapshot(snapshot));
+        app.flush_commands();
+        assert!(app.population_history.is_empty());
+        assert!(app.species_history.is_empty());
+        assert!(app.last_error.is_none());
+    }
+
+    #[test]
+    fn failed_snapshot_load_keeps_history() {
+        let mut app = test_app();
+        let snapshot = chachka_core::WorldSnapshot {
+            seed: 42,
+            time: 1.0,
+            commands: vec![Command::SetParam(chachka_core::Param::Temperature, 500.0)],
+            state: None,
+        };
+        app.commands.push(Command::LoadSnapshot(snapshot));
+        app.flush_commands();
+        assert_eq!(app.population_history, vec![(1.0, 4.0)]);
+        assert_eq!(app.species_history, vec![(1.0, 1.0)]);
+        assert!(app.last_error.is_some());
     }
 }
