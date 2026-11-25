@@ -1,45 +1,23 @@
 use crate::ui;
-use chachka_core::{Command, Fidelity, LifeLevel, SpeciesSeed, VisualStyle, World, WorldConfig};
-use serde::{Deserialize, Serialize};
+use chachka_core::{
+    Command, Fidelity, LifeLevel, SpeciesSeed, UiTheme, VisualStyle, World, WorldConfig,
+};
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum Layout {
-    #[default]
-    Laboratory,
-    Microscope,
-}
-
-impl Layout {
-    fn as_str(&self) -> &'static str {
-        match self {
-            Layout::Laboratory => "laboratory",
-            Layout::Microscope => "microscope",
-        }
-    }
-
-    // Deliberately total: anything unknown falls back to the default layout.
-    #[allow(clippy::should_implement_trait)]
-    fn from_str(value: &str) -> Self {
-        match value.trim() {
-            "microscope" => Layout::Microscope,
-            _ => Layout::Laboratory,
-        }
-    }
-}
-
-fn layout_path() -> PathBuf {
-    std::env::var_os("HOME")
+fn theme_path() -> PathBuf {
+    let home = std::env::var_os("HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".chachka_petri_layout")
+        .unwrap_or_else(|| PathBuf::from("."));
+    home.join(".chachka_petri_theme")
 }
 
-fn persist_layout(layout: Layout) {
-    if let Some(parent) = layout_path().parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let _ = std::fs::write(layout_path(), layout.as_str());
+fn persist_theme(theme: UiTheme) {
+    let _ = std::fs::write(theme_path(), theme.as_str());
+}
+
+fn load_theme() -> UiTheme {
+    let raw = std::fs::read_to_string(theme_path()).unwrap_or_default();
+    UiTheme::from_str(&raw)
 }
 
 fn view_file(name: &str) -> PathBuf {
@@ -130,8 +108,10 @@ impl Default for ParamsState {
 
 pub struct App {
     pub world: World,
-    pub layout: Layout,
-    saved_layout: Layout,
+    pub theme: UiTheme,
+    saved_theme: UiTheme,
+    pub event_log: Vec<String>,
+    pub snapshots: Vec<chachka_core::WorldSnapshot>,
     saved_level: LifeLevel,
     saved_style: VisualStyle,
     pub show_ui: bool,
@@ -144,11 +124,9 @@ pub struct App {
 
 impl App {
     pub fn new(_cc: &eframe::CreationContext<'_>) -> Self {
-        // eframe's own persistence is feature-gated, so keep the layout in a
-        // small text file using only std::fs (no dependency/lockfile changes).
-        let layout = std::fs::read_to_string(layout_path())
-            .map(|s| Layout::from_str(&s))
-            .unwrap_or_default();
+        // eframe's own persistence is feature-gated, so keep view settings in
+        // small text files using only std::fs (no dependency/lockfile changes).
+        let theme = load_theme();
         let level = std::fs::read_to_string(view_file(".chachka_petri_level"))
             .map(|s| level_from_str(&s))
             .unwrap_or_default();
@@ -168,8 +146,10 @@ impl App {
                     count: 500,
                 }],
             }),
-            layout,
-            saved_layout: layout,
+            theme,
+            saved_theme: theme,
+            event_log: Vec::new(),
+            snapshots: Vec::new(),
             saved_level: level,
             saved_style: style,
             show_ui: true,
@@ -220,8 +200,37 @@ impl eframe::App for App {
             egui::TopBottomPanel::top("menu").show(ctx, |ui| {
                 egui::menu::bar(ui, |ui| {
                     ui.menu_button("View", |ui| {
-                        ui.radio_value(&mut self.layout, Layout::Laboratory, "Лаборатория");
-                        ui.radio_value(&mut self.layout, Layout::Microscope, "Микроскоп");
+                        ui.menu_button("Тема", |ui| {
+                            if ui
+                                .radio_value(
+                                    &mut self.theme,
+                                    UiTheme::DarkMicroscope,
+                                    "Тёмный микроскоп",
+                                )
+                                .changed()
+                            {
+                                persist_theme(self.theme);
+                                self.saved_theme = self.theme;
+                            }
+                            if ui
+                                .radio_value(
+                                    &mut self.theme,
+                                    UiTheme::LabConsole,
+                                    "Лабораторная консоль",
+                                )
+                                .changed()
+                            {
+                                persist_theme(self.theme);
+                                self.saved_theme = self.theme;
+                            }
+                            if ui
+                                .radio_value(&mut self.theme, UiTheme::BioNeon, "Био-неон")
+                                .changed()
+                            {
+                                persist_theme(self.theme);
+                                self.saved_theme = self.theme;
+                            }
+                        });
                         ui.menu_button("Уровень", |ui| {
                             let mut level = self.world.level;
                             if ui
@@ -282,10 +291,10 @@ impl eframe::App for App {
         }
 
         // eframe only calls `App::save` when its `persistence` feature is on,
-        // which is not enabled here, so persist the layout as soon as it changes.
-        if self.layout != self.saved_layout {
-            persist_layout(self.layout);
-            self.saved_layout = self.layout;
+        // which is not enabled here, so persist the theme as soon as it changes.
+        if self.theme != self.saved_theme {
+            persist_theme(self.theme);
+            self.saved_theme = self.theme;
         }
         let current_level = self.world.level;
         let current_style = self.world.visual_style;
@@ -295,10 +304,7 @@ impl eframe::App for App {
             self.saved_style = current_style;
         }
 
-        match self.layout {
-            Layout::Laboratory => ui::laboratory(ctx, self),
-            Layout::Microscope => ui::microscope(ctx, self),
-        }
+        ui::studio(ctx, self);
 
         let speed = self.params.speed;
         if !self.world.paused {
@@ -309,11 +315,28 @@ impl eframe::App for App {
                 remaining -= dt;
             }
         }
+        let view = self.world.view();
+        for e in view.events {
+            let text = match e {
+                chachka_core::StepEvent::Birth(id) => format!("Рождение #{}", id),
+                chachka_core::StepEvent::Death(id) => format!("Смерть #{}", id),
+                chachka_core::StepEvent::NewSpecies(id) => format!("Новый вид #{}", id),
+                chachka_core::StepEvent::LevelChanged(level) => {
+                    format!("Уровень: {}", level.as_str())
+                }
+                chachka_core::StepEvent::Warning(msg) => format!("Внимание: {}", msg),
+                chachka_core::StepEvent::Error(msg) => format!("Ошибка: {}", msg),
+            };
+            self.event_log.push(text);
+        }
+        while self.event_log.len() > 200 {
+            self.event_log.remove(0);
+        }
         ctx.request_repaint();
     }
 
     fn save(&mut self, _storage: &mut dyn eframe::Storage) {
-        persist_layout(self.layout);
+        persist_theme(self.theme);
         persist_view(self.world.level, self.world.visual_style);
     }
 }
@@ -321,27 +344,16 @@ impl eframe::App for App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde::de::DeserializeOwned;
-
-    fn assert_serde<T: Serialize + DeserializeOwned>() {}
 
     #[test]
-    fn layout_defaults_to_laboratory() {
-        assert_eq!(Layout::default(), Layout::Laboratory);
-        assert_serde::<Layout>();
-    }
-
-    #[test]
-    fn layout_string_round_trip() {
-        for layout in [Layout::Laboratory, Layout::Microscope] {
-            assert_eq!(Layout::from_str(layout.as_str()), layout);
+    fn theme_round_trip() {
+        for t in [
+            UiTheme::DarkMicroscope,
+            UiTheme::LabConsole,
+            UiTheme::BioNeon,
+        ] {
+            assert_eq!(UiTheme::from_str(t.as_str()), t);
         }
-    }
-
-    #[test]
-    fn unknown_layout_string_defaults_to_laboratory() {
-        assert_eq!(Layout::from_str("nonsense"), Layout::Laboratory);
-        assert_eq!(Layout::from_str(""), Layout::Laboratory);
     }
 
     #[test]

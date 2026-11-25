@@ -178,3 +178,110 @@ pub fn analytics(ui: &mut Ui, app: &mut App) {
         });
     }
 }
+
+pub fn left_docks(ui: &mut Ui, app: &mut App) {
+    egui::CollapsingHeader::new("Среда")
+        .default_open(true)
+        .show(ui, |ui| environment(ui, &mut app.params, &mut app.commands));
+    egui::CollapsingHeader::new("Химия")
+        .default_open(false)
+        .show(ui, |ui| chemistry(ui, &mut app.params, &mut app.commands));
+    egui::CollapsingHeader::new("Генетика")
+        .default_open(false)
+        .show(ui, |ui| genetics(ui, app));
+    egui::CollapsingHeader::new("Пресеты")
+        .default_open(false)
+        .show(ui, |ui| presets(ui, app));
+    egui::CollapsingHeader::new("История")
+        .default_open(false)
+        .show(ui, |ui| history(ui, app));
+}
+
+pub fn right_docks(ui: &mut Ui, app: &mut App) {
+    egui::CollapsingHeader::new("Аналитика")
+        .default_open(true)
+        .show(ui, |ui| analytics(ui, app));
+    egui::CollapsingHeader::new("Инспектор")
+        .default_open(false)
+        .show(ui, |ui| inspector(ui, app));
+}
+
+pub fn bottom_dock(ui: &mut Ui, app: &mut App) {
+    time(ui, app);
+    ui.separator();
+    ui.label("События");
+    egui::ScrollArea::vertical()
+        .max_height(90.0)
+        .show(ui, |ui| {
+            for line in app.event_log.iter().rev() {
+                ui.label(line);
+            }
+        });
+}
+
+fn presets(ui: &mut Ui, app: &mut App) {
+    let presets: [(&str, f32, f32, f32, f32); 5] = [
+        ("Стандарт", 37.0, 7.2, 80.0, 0.0),
+        ("Богатая", 37.0, 7.0, 90.0, 0.0),
+        ("Стресс", 45.0, 5.5, 30.0, 20.0),
+        ("Токсичная", 37.0, 6.5, 40.0, 70.0),
+        ("Минимальная", 30.0, 7.5, 20.0, 0.0),
+    ];
+    for (name, temp, ph, oxygen, toxin) in presets {
+        if ui.button(name).clicked() {
+            app.params.temperature = temp;
+            app.params.ph = ph;
+            app.params.oxygen = oxygen;
+            app.params.toxin = toxin;
+            app.commands
+                .push(Command::SetParam(Param::Temperature, temp));
+            app.commands.push(Command::SetParam(Param::Ph, ph));
+            app.commands.push(Command::SetParam(Param::Oxygen, oxygen));
+            app.commands.push(Command::SetParam(Param::Toxin, toxin));
+        }
+    }
+}
+
+fn history(ui: &mut Ui, app: &mut App) {
+    if ui.button("Снимок").clicked() && app.snapshots.len() < 3 {
+        app.snapshots.push(app.world.snapshot());
+    }
+    let mut load: Option<usize> = None;
+    for (i, _) in app.snapshots.iter().enumerate() {
+        if ui.button(format!("Загрузить #{}", i + 1)).clicked() {
+            load = Some(i);
+        }
+    }
+    if let Some(i) = load {
+        if let Some(snapshot) = app.snapshots.get(i).cloned() {
+            app.commands.push(Command::LoadSnapshot(snapshot));
+        }
+    }
+    if ui.button("Записать replay").clicked() {
+        let journal = app.world.snapshot().commands;
+        let _ = std::fs::write(
+            std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+                .join(".chachka_petri_replay.txt"),
+            format!("{:?}", journal),
+        );
+    }
+}
+
+fn inspector(ui: &mut Ui, app: &mut App) {
+    if let Some(id) = app.selected {
+        if let Some(o) = app.world.organisms.iter().find(|o| o.id == id) {
+            ui.label(format!(
+                "Агент #{}: вид {}, масса {:.2}, энергия {:.2}, возраст {:.1}",
+                o.id, o.species_id, o.mass, o.energy, o.age
+            ));
+            ui.label(format!("Геном: {:?}", o.genome.traits));
+        }
+    } else {
+        ui.label("Кликни организм в чашке");
+    }
+    ui.separator();
+    let view = app.world.view();
+    ui.label(format!("Молекул: {}", view.molecules.len()));
+    ui.label(format!("Клеток: {}", view.cells.len()));
+    ui.label(format!("Колоний: {}", view.colonies.len()));
+}

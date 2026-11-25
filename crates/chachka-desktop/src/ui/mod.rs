@@ -2,38 +2,39 @@ pub mod panels;
 pub mod petri;
 
 use crate::App;
-use egui::{CentralPanel, Context, SidePanel, TopBottomPanel};
+use egui::{Context, TopBottomPanel};
 
-pub fn laboratory(ctx: &Context, app: &mut App) {
+pub fn studio(ctx: &Context, app: &mut App) {
     if app.show_ui {
-        SidePanel::left("left").show(ctx, |ui| {
-            panels::environment(ui, &mut app.params, &mut app.commands);
-            panels::chemistry(ui, &mut app.params, &mut app.commands);
-            panels::genetics(ui, app);
-        });
+        egui::SidePanel::left("left_dock")
+            .resizable(true)
+            .default_width(280.0)
+            .show(ctx, |ui| {
+                ui.heading("Панели");
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    panels::left_docks(ui, app);
+                });
+            });
+
+        egui::SidePanel::right("right_dock")
+            .resizable(true)
+            .default_width(320.0)
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    panels::right_docks(ui, app);
+                });
+            });
     }
-    CentralPanel::default().show(ctx, |ui| {
+
+    egui::CentralPanel::default().show(ctx, |ui| {
         petri::show(ui, app);
         if app.show_ui {
-            TopBottomPanel::bottom("time").show_inside(ui, |ui| panels::time(ui, app));
+            TopBottomPanel::bottom("bottom_dock")
+                .resizable(true)
+                .default_height(160.0)
+                .show_inside(ui, |ui| {
+                    panels::bottom_dock(ui, app);
+                });
         }
     });
-    if app.show_ui {
-        SidePanel::right("right").show(ctx, |ui| panels::analytics(ui, app));
-    }
-}
-
-pub fn microscope(ctx: &Context, app: &mut App) {
-    CentralPanel::default().show(ctx, |ui| {
-        petri::show(ui, app);
-    });
-    if app.show_ui {
-        SidePanel::right("drawer").show(ctx, |ui| {
-            panels::environment(ui, &mut app.params, &mut app.commands);
-            panels::chemistry(ui, &mut app.params, &mut app.commands);
-            panels::genetics(ui, app);
-            panels::analytics(ui, app);
-            panels::time(ui, app);
-        });
-    }
 }
