@@ -286,6 +286,14 @@ impl World {
             + self.species.len() as f32 / 5.0
     }
 
+    pub fn step_once(&mut self, dt: f32) -> Result<Vec<StepEvent>, ChachkaError> {
+        let was_paused = self.paused;
+        self.paused = false;
+        let result = self.step(dt);
+        self.paused = was_paused;
+        result
+    }
+
     pub fn view(&self) -> WorldView<'_> {
         let organisms = self.organisms.iter().map(|o| OrganismView {
             id: o.id,
@@ -407,5 +415,16 @@ mod tests {
         let lowered = w.complexity();
         assert!(w.level_hold_until >= lowered + 2.0);
         assert_eq!(w.level, LifeLevel::Molecular);
+    }
+
+    #[test]
+    fn step_once_runs_one_step_while_paused() {
+        let mut w = base_world(1);
+        w.apply(Command::Pause).unwrap();
+        let t0 = w.time;
+        let events = w.step_once(0.05).unwrap();
+        assert!(w.paused);
+        assert!(w.time > t0);
+        assert_eq!(events.len(), w.view().events.len());
     }
 }

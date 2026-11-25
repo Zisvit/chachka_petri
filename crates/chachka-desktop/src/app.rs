@@ -113,6 +113,7 @@ pub struct App {
     pub commands: Vec<Command>,
     pub params: ParamsState,
     pub species_name: String,
+    pub last_error: Option<String>,
 }
 
 impl App {
@@ -150,6 +151,7 @@ impl App {
             commands: Vec::new(),
             params: ParamsState::default(),
             species_name: "mutant".to_string(),
+            last_error: None,
         };
         let _ = app.world.apply(Command::SetLevel(level));
         let _ = app.world.apply(Command::SetVisualStyle(style));
@@ -159,8 +161,13 @@ impl App {
     fn flush_commands(&mut self) {
         let commands = std::mem::take(&mut self.commands);
         for cmd in commands {
-            if let Err(e) = self.world.apply(cmd) {
-                self.world.events.push(chachka_core::StepEvent::Error(e.to_string()));
+            match self.world.apply(cmd) {
+                Ok(()) => {}
+                Err(e) => {
+                    let message = e.to_string();
+                    self.world.events.push(chachka_core::StepEvent::Error(message.clone()));
+                    self.last_error = Some(message);
+                }
             }
         }
     }
@@ -172,7 +179,7 @@ impl eframe::App for App {
         // AUTHORIZED FIX 4: Tab hides/shows UI, except while editing text.
         let tab_pressed = ctx.input(|i| i.key_pressed(egui::Key::Tab));
         // egui 0.29 has no `InputState::focused()`; widget focus lives in Memory.
-        let text_focused = ctx.memory(|m| m.focused()).is_some();
+        let text_focused = ctx.memory(|m| m.focused()) == Some(egui::Id::new("species_name"));
         if tab_pressed && !text_focused {
             self.show_ui = !self.show_ui;
         }
@@ -292,5 +299,10 @@ mod tests {
         for style in [VisualStyle::A, VisualStyle::B, VisualStyle::C] {
             assert_eq!(style_from_str(style.as_str()), style);
         }
+    }
+
+    #[test]
+    fn species_name_id_is_stable() {
+        assert_eq!(egui::Id::new("species_name"), egui::Id::new("species_name"));
     }
 }

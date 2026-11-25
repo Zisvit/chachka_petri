@@ -76,7 +76,9 @@ pub fn genetics(ui: &mut Ui, app: &mut App) {
             count: 50,
         }));
     }
-    ui.text_edit_singleline(&mut app.species_name);
+    egui::TextEdit::singleline(&mut app.species_name)
+        .id(egui::Id::new("species_name"))
+        .show(ui);
     if ui.button("Скрестить выбранных").clicked() {
         if let Some(id) = app.selected {
             if let Some(other) = app.world.organisms.iter().find(|o| o.id != id).map(|o| o.id) {
@@ -108,7 +110,7 @@ pub fn time(ui: &mut Ui, app: &mut App) {
             });
         }
         if ui.button("Шаг").clicked() {
-            let _ = app.world.step(0.05);
+            let _ = app.world.step_once(0.05);
         }
         // AUTHORIZED FIX 3: send the speed change to the core.
         if ui.add(egui::Slider::new(&mut app.params.speed, 0.1..=100.0).text("Скорость")).changed() {
@@ -116,6 +118,7 @@ pub fn time(ui: &mut Ui, app: &mut App) {
         }
         ui.label(format!("t = {:.1}", app.world.time));
         if ui.button("Сброс").clicked() {
+            app.params = ParamsState::default();
             app.commands.push(Command::Reset(42));
         }
     });
@@ -123,6 +126,9 @@ pub fn time(ui: &mut Ui, app: &mut App) {
 
 pub fn analytics(ui: &mut Ui, app: &mut App) {
     ui.heading("Аналитика");
+    if let Some(error) = &app.last_error {
+        ui.colored_label(egui::Color32::RED, format!("Ошибка: {}", error));
+    }
     let view = app.world.view();
     ui.label(format!("Уровень: {}", view.level.as_str()));
     ui.label(format!("Стиль: {}", view.visual_style.as_str()));
