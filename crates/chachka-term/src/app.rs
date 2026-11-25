@@ -1,39 +1,68 @@
 mod dish {
-    /// Render an occupancy grid as Braille characters.
-    /// Each character holds a 2x4 block of cells.
-    pub fn render(grid: &[u8], width: usize, height: usize, max_w: usize, max_h: usize) -> String {
+    use super::{Color, Line, Span, Style};
+
+    /// Sub-cell offsets inside one Braille character, in first-occupied order.
+    const OFFSETS: [(usize, usize, u16); 8] = [
+        (0, 0, 0),
+        (1, 0, 1),
+        (0, 1, 2),
+        (1, 1, 3),
+        (0, 2, 4),
+        (1, 2, 5),
+        (0, 3, 6),
+        (1, 3, 7),
+    ];
+
+    /// Render an occupancy grid as colored Braille lines.
+    /// Each character holds a 2x4 block of cells; grid values are 1-based
+    /// species indices (0 means empty). The color comes from the first
+    /// occupied sub-cell, falling back to the theme accent when the palette
+    /// has no entry for that species.
+    pub fn render(
+        grid: &[u8],
+        width: usize,
+        height: usize,
+        max_w: usize,
+        max_h: usize,
+        palette: &[Color],
+        accent: Color,
+    ) -> Vec<Line<'static>> {
         let chars_w = (max_w / 2).max(1);
         let chars_h = (max_h / 4).max(1);
-        let mut out = String::new();
+        let mut out = Vec::with_capacity(chars_h);
         for cy in 0..chars_h {
+            let mut spans = Vec::with_capacity(chars_w);
             for cx in 0..chars_w {
                 let mut bits = 0u16;
-                let offsets = [
-                    (0, 0, 0),
-                    (1, 0, 1),
-                    (0, 1, 2),
-                    (1, 1, 3),
-                    (0, 2, 4),
-                    (1, 2, 5),
-                    (0, 3, 6),
-                    (1, 3, 7),
-                ];
-                for (dx, dy, bit) in offsets {
+                let mut first_species = None;
+                for (dx, dy, bit) in OFFSETS {
                     let x = cx * 2 + dx;
                     let y = cy * 4 + dy;
                     if x < width && y < height {
                         let sx = x * width / chars_w / 2;
                         let sy = y * height / chars_h / 4;
                         let idx = sy.clamp(0, height - 1) * width + sx.clamp(0, width - 1);
-                        if grid.get(idx).copied().unwrap_or(0) > 0 {
+                        let value = grid.get(idx).copied().unwrap_or(0);
+                        if value > 0 {
                             bits |= 1 << bit;
+                            if first_species.is_none() {
+                                first_species = Some(value);
+                            }
                         }
                     }
                 }
                 let ch = char::from_u32(0x2800 + u32::from(bits)).unwrap();
-                out.push(ch);
+                if let Some(index) = first_species {
+                    let color = palette
+                        .get(usize::from(index) - 1)
+                        .copied()
+                        .unwrap_or(accent);
+                    spans.push(Span::styled(ch.to_string(), Style::default().fg(color)));
+                } else {
+                    spans.push(Span::raw(" "));
+                }
             }
-            out.push('\n');
+            out.push(Line::from(spans));
         }
         out
     }
@@ -47,7 +76,7 @@ use crossterm::event::{self, Event, KeyCode};
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::style::{Color, Style};
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph};
 use ratatui::Terminal;
 use std::io;
@@ -136,12 +165,21 @@ fn load_settings(world: &mut World) {
     }
 }
 
+/// Occupancy grid where each organism is marked with its 1-based species
+/// index; 0 means empty and a shared cell is won by the last organism.
 fn occupancy(view: &WorldView<'_>) -> Vec<u8> {
     let mut grid = vec![0u8; view.field_width * view.field_height];
+    let species_index: std::collections::HashMap<_, _> = view
+        .species
+        .iter()
+        .enumerate()
+        .map(|(index, species)| (species.id, (index + 1) as u8))
+        .collect();
     for o in &view.organisms {
         let x = (o.x as usize).min(view.field_width - 1);
         let y = (o.y as usize).min(view.field_height - 1);
-        grid[y * view.field_width + x] = 1;
+        // Unknown species stay empty; every organism normally has a species.
+        grid[y * view.field_width + x] = species_index.get(&o.species_id).copied().unwrap_or(0);
     }
     grid
 }
@@ -185,9 +223,22 @@ pub fn run() -> io::Result<()> {
                 .split(f.area());
             let view = world.view();
             let grid = occupancy(&view);
+            let palette: Vec<Color> = view
+                .species
+                .iter()
+                .map(|s| Color::Rgb(s.color[0], s.color[1], s.color[2]))
+                .collect();
             let w = chunks[0].width.saturating_sub(2) as usize;
             let h = chunks[0].height.saturating_sub(2) as usize;
-            let art = dish::render(&grid, view.field_width, view.field_height, w, h);
+            let art = dish::render(
+                &grid,
+                view.field_width,
+                view.field_height,
+                w,
+                h,
+                &palette,
+                theme_accent(theme),
+            );
             f.render_widget(
                 Paragraph::new(art).block(
                     Block::bordered()
@@ -331,6 +382,25 @@ mod tests {
             UiTheme::BioNeon,
         ] {
             assert_eq!(theme_from_token(theme_to_token(theme)), theme);
+        }
+    }
+
+    #[test]
+    fn braille_uses_species_color() {
+        let accent = Color::Rgb(80, 230, 255);
+        let palette = [Color::Rgb(110, 220, 140), Color::Rgb(200, 120, 220)];
+        // A known species index uses its palette entry; an out-of-range one
+        // falls back to the theme accent.
+        for (value, expected) in [(1u8, palette[0]), (9, accent)] {
+            let grid = vec![value; 80 * 48];
+            let lines = dish::render(&grid, 80, 48, 8, 4, &palette, accent);
+            let colored: Vec<_> = lines[0]
+                .spans
+                .iter()
+                .filter(|span| span.style.fg.is_some())
+                .collect();
+            assert!(!colored.is_empty());
+            assert!(colored.iter().all(|span| span.style.fg == Some(expected)));
         }
     }
 }
