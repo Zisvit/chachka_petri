@@ -8,8 +8,16 @@ mod dish {
         for cy in 0..chars_h {
             for cx in 0..chars_w {
                 let mut bits = 0u16;
-                let offsets = [(0, 0, 0), (1, 0, 1), (0, 1, 2), (1, 1, 3),
-                               (0, 2, 4), (1, 2, 5), (0, 3, 6), (1, 3, 7)];
+                let offsets = [
+                    (0, 0, 0),
+                    (1, 0, 1),
+                    (0, 1, 2),
+                    (1, 1, 3),
+                    (0, 2, 4),
+                    (1, 2, 5),
+                    (0, 3, 6),
+                    (1, 3, 7),
+                ];
                 for (dx, dy, bit) in offsets {
                     let x = cx * 2 + dx;
                     let y = cy * 4 + dy;
@@ -31,10 +39,8 @@ mod dish {
     }
 }
 
-use chachka_core::{
-    Command, Fidelity, LifeLevel, SpeciesSeed, VisualStyle, World, WorldConfig,
-};
 use chachka_core::world::WorldView;
+use chachka_core::{Command, Fidelity, LifeLevel, SpeciesSeed, VisualStyle, World, WorldConfig};
 use crossterm::event::{self, Event, KeyCode};
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout};
@@ -155,8 +161,15 @@ pub fn run() -> io::Result<()> {
             );
 
             let mut side = vec![
-                Line::from(format!("Уровень: {} · Стиль: {:?}", view.level.as_str(), view.visual_style)),
-                Line::from(format!("Сложность: {:.2} · Поколения: {}", view.complexity, view.generations)),
+                Line::from(format!(
+                    "Уровень: {} · Стиль: {:?}",
+                    view.level.as_str(),
+                    view.visual_style
+                )),
+                Line::from(format!(
+                    "Сложность: {:.2} · Поколения: {}",
+                    view.complexity, view.generations
+                )),
                 Line::from(format!("Видов: {}", view.species.len())),
                 Line::from(format!("Особей: {}", view.population)),
                 Line::from(format!("t = {:.1}", view.time)),
@@ -247,7 +260,11 @@ mod tests {
 
     #[test]
     fn persisted_level_tokens_round_trip() {
-        for level in [LifeLevel::Molecular, LifeLevel::Unicellular, LifeLevel::Multicellular] {
+        for level in [
+            LifeLevel::Molecular,
+            LifeLevel::Unicellular,
+            LifeLevel::Multicellular,
+        ] {
             assert_eq!(level_from_token(level_to_token(level)), level);
         }
     }

@@ -26,11 +26,13 @@ pub fn granule_positions(center: Pos2, radius: f32, count: u8) -> Vec<Pos2> {
     if count == 0 {
         return Vec::new();
     }
-    (0..count).map(|i| {
-        let angle = i as f32 * std::f32::consts::TAU / count as f32;
-        let r = radius * 0.45;
-        Pos2::new(center.x + angle.cos() * r, center.y + angle.sin() * r)
-    }).collect()
+    (0..count)
+        .map(|i| {
+            let angle = i as f32 * std::f32::consts::TAU / count as f32;
+            let r = radius * 0.45;
+            Pos2::new(center.x + angle.cos() * r, center.y + angle.sin() * r)
+        })
+        .collect()
 }
 
 fn shade(color: Color32, factor: f32) -> Color32 {
@@ -77,8 +79,10 @@ fn draw_body(painter: &Painter, p: Pos2, cell: &CellBody, color: Color32, style:
                 painter.circle_filled(g, 1.2, shade(color, 1.4));
             }
             let tail = Vec2::new(-4.0 - cell.flagellum * 3.0, cell.flagellum * 2.0);
-            painter.line_segment([p + Vec2::new(r, 0.0), p + Vec2::new(r, 0.0) + tail],
-                Stroke::new(1.0, shade(color, 0.8)));
+            painter.line_segment(
+                [p + Vec2::new(r, 0.0), p + Vec2::new(r, 0.0) + tail],
+                Stroke::new(1.0, shade(color, 0.8)),
+            );
         }
         VisualStyle::C => {
             painter.circle_filled(p, r * 1.4, shade(color, 0.12));
@@ -91,8 +95,15 @@ fn draw_body(painter: &Painter, p: Pos2, cell: &CellBody, color: Color32, style:
     }
 }
 
-fn draw_colony(painter: &Painter, colony: &Colony, color: Color32,
-               w: f32, h: f32, center: Pos2, radius: f32) {
+fn draw_colony(
+    painter: &Painter,
+    colony: &Colony,
+    color: Color32,
+    w: f32,
+    h: f32,
+    center: Pos2,
+    radius: f32,
+) {
     let p = map(center, radius, colony.x, colony.y, w, h);
     match colony.kind {
         ColonyKind::Cluster => {
@@ -111,7 +122,9 @@ fn draw_colony(painter: &Painter, colony: &Colony, color: Color32,
                 painter.circle_stroke(q, 3.0, Stroke::new(1.0, color));
                 if i > 0 {
                     painter.line_segment(
-                        [Pos2::new(q.x - 5.0, q.y), q], Stroke::new(1.0, shade(color, 0.8)));
+                        [Pos2::new(q.x - 5.0, q.y), q],
+                        Stroke::new(1.0, shade(color, 0.8)),
+                    );
                 }
             }
         }
@@ -135,8 +148,11 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
     let center = rect.center();
     let radius = rect.width().min(rect.height()) * 0.46;
     painter.circle_filled(center, radius, Color32::from_rgb(12, 28, 18));
-    painter.circle_stroke(center, radius,
-        Stroke::new(2.0, Color32::from_rgb(90, 127, 106)));
+    painter.circle_stroke(
+        center,
+        radius,
+        Stroke::new(2.0, Color32::from_rgb(90, 127, 106)),
+    );
 
     let view = app.world.view();
     let colors: std::collections::HashMap<chachka_core::SpeciesId, Color32> = view
@@ -144,22 +160,24 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
         .iter()
         .map(|s| (s.id, Color32::from_rgb(s.color[0], s.color[1], s.color[2])))
         .collect();
-    let organisms: std::collections::HashMap<u64, &chachka_core::OrganismView> = view
-        .organisms
-        .iter()
-        .map(|o| (o.id, o))
-        .collect();
+    let organisms: std::collections::HashMap<u64, &chachka_core::OrganismView> =
+        view.organisms.iter().map(|o| (o.id, o)).collect();
     let w = view.field_width as f32;
     let h = view.field_height as f32;
 
     for (i, value) in view.substrate.iter().enumerate() {
-        if *value < 0.05 { continue; }
+        if *value < 0.05 {
+            continue;
+        }
         let x = (i % view.field_width) as f32;
         let y = (i / view.field_width) as f32;
         let p = map(center, radius, x, y, w, h);
         let intensity = (*value / 2.0).clamp(0.0, 1.0);
-        painter.circle_filled(p, 2.0,
-            Color32::from_rgba_unmultiplied(80, 160, 90, (intensity * 60.0) as u8));
+        painter.circle_filled(
+            p,
+            2.0,
+            Color32::from_rgba_unmultiplied(80, 160, 90, (intensity * 60.0) as u8),
+        );
     }
 
     let style = view.visual_style;
@@ -178,7 +196,8 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
                 if let Some(organism) = organisms.get(&cell.organism_id) {
                     let target = map(center, radius, organism.x, organism.y, w, h);
                     let distance = p.distance(target);
-                    if distance > 0.0 && distance <= 60.0
+                    if distance > 0.0
+                        && distance <= 60.0
                         && nearest.is_none_or(|(best, _)| distance < best)
                     {
                         nearest = Some((distance, target));
@@ -197,7 +216,10 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
         // Style A is chemistry-only: molecules and reactions, no cell bodies.
     } else if view.level == LifeLevel::Multicellular {
         for colony in view.colonies {
-            let color = colony.members.first().copied()
+            let color = colony
+                .members
+                .first()
+                .copied()
                 .and_then(|id| organisms.get(&id))
                 .and_then(|o| colors.get(&o.species_id).copied())
                 .unwrap_or(Color32::LIGHT_GREEN);
@@ -206,8 +228,12 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
     } else {
         let step = (view.cells.len() / 1500).max(1);
         for cell in view.cells.iter().step_by(step) {
-            let Some(organism) = organisms.get(&cell.organism_id) else { continue; };
-            let color = colors.get(&organism.species_id).copied()
+            let Some(organism) = organisms.get(&cell.organism_id) else {
+                continue;
+            };
+            let color = colors
+                .get(&organism.species_id)
+                .copied()
                 .unwrap_or(Color32::LIGHT_GREEN);
             let p = map(center, radius, organism.x, organism.y, w, h);
             draw_body(&painter, p, cell, color, style);
@@ -231,7 +257,10 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
             if (0.0..=1.0).contains(&nx) && (0.0..=1.0).contains(&ny) {
                 let tx = nx * w;
                 let ty = ny * h;
-                app.selected = app.world.organisms.iter()
+                app.selected = app
+                    .world
+                    .organisms
+                    .iter()
                     .min_by(|a, b| {
                         let da = (a.x - tx).powi(2) + (a.y - ty).powi(2);
                         let db = (b.x - tx).powi(2) + (b.y - ty).powi(2);
@@ -244,7 +273,8 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
 
     let zoom = ui.ctx().input(|i| i.smooth_scroll_delta.y);
     if zoom.abs() > 0.0 {
-        ui.ctx().set_zoom_factor(ui.ctx().zoom_factor() + zoom * 0.001);
+        ui.ctx()
+            .set_zoom_factor(ui.ctx().zoom_factor() + zoom * 0.001);
     }
 }
 
@@ -264,8 +294,10 @@ mod tests {
 
     #[test]
     fn style_label_contains_level_and_style() {
-        let label = indicator_text(chachka_core::LifeLevel::Unicellular,
-            chachka_core::VisualStyle::B);
+        let label = indicator_text(
+            chachka_core::LifeLevel::Unicellular,
+            chachka_core::VisualStyle::B,
+        );
         assert!(label.contains("ОДНОКЛЕТОЧНЫЙ"));
         assert!(label.contains("Органеллы"));
     }
@@ -273,13 +305,23 @@ mod tests {
     #[test]
     fn all_level_style_pairs_have_labels() {
         use chachka_core::{LifeLevel, VisualStyle};
-        for level in [LifeLevel::Molecular, LifeLevel::Unicellular, LifeLevel::Multicellular] {
+        for level in [
+            LifeLevel::Molecular,
+            LifeLevel::Unicellular,
+            LifeLevel::Multicellular,
+        ] {
             for style in [VisualStyle::A, VisualStyle::B, VisualStyle::C] {
                 assert!(!super::style_label(level, style).is_empty());
             }
         }
-        assert_eq!(super::style_label(LifeLevel::Molecular, VisualStyle::B), "Везикулы");
-        assert_eq!(super::style_label(LifeLevel::Multicellular, VisualStyle::C), "Ткани");
+        assert_eq!(
+            super::style_label(LifeLevel::Molecular, VisualStyle::B),
+            "Везикулы"
+        );
+        assert_eq!(
+            super::style_label(LifeLevel::Multicellular, VisualStyle::C),
+            "Ткани"
+        );
     }
 
     #[test]

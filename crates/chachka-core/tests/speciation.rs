@@ -9,24 +9,42 @@ fn divergent_populations_produce_new_species() {
         fidelity: Fidelity::Fast,
         initial_species: vec![
             SpeciesSeed {
-                name: "A".into(), color: [100, 200, 100],
-                traits: [0.1, 0.1, 0.1, 0.1, 0.1], count: 30,
+                name: "A".into(),
+                color: [100, 200, 100],
+                traits: [0.1, 0.1, 0.1, 0.1, 0.1],
+                count: 30,
             },
             SpeciesSeed {
-                name: "B".into(), color: [200, 100, 100],
-                traits: [0.9, 0.9, 0.9, 0.9, 0.9], count: 30,
+                name: "B".into(),
+                color: [200, 100, 100],
+                traits: [0.9, 0.9, 0.9, 0.9, 0.9],
+                count: 30,
             },
         ],
     });
-    world.apply(Command::InjectMutagen { strength: 0.3, region: None }).unwrap();
+    world
+        .apply(Command::InjectMutagen {
+            strength: 0.3,
+            region: None,
+        })
+        .unwrap();
     for _ in 0..3 {
-        world.apply(Command::SelectFor { r#trait: Trait::GrowthRate, intensity: 0.1 }).unwrap();
+        world
+            .apply(Command::SelectFor {
+                r#trait: Trait::GrowthRate,
+                intensity: 0.1,
+            })
+            .unwrap();
     }
     for _ in 0..400 {
         world.step(0.05).unwrap();
     }
     let view = world.view();
-    assert!(view.species.len() > 2, "species count = {}", view.species.len());
+    assert!(
+        view.species.len() > 2,
+        "species count = {}",
+        view.species.len()
+    );
 }
 
 #[test]
@@ -38,16 +56,25 @@ fn species_populations_match_actual_members() {
         fidelity: Fidelity::Fast,
         initial_species: vec![
             SpeciesSeed {
-                name: "A".into(), color: [100, 200, 100],
-                traits: [0.1, 0.1, 0.1, 0.1, 0.1], count: 30,
+                name: "A".into(),
+                color: [100, 200, 100],
+                traits: [0.1, 0.1, 0.1, 0.1, 0.1],
+                count: 30,
             },
             SpeciesSeed {
-                name: "B".into(), color: [200, 100, 100],
-                traits: [0.9, 0.9, 0.9, 0.9, 0.9], count: 30,
+                name: "B".into(),
+                color: [200, 100, 100],
+                traits: [0.9, 0.9, 0.9, 0.9, 0.9],
+                count: 30,
             },
         ],
     });
-    world.apply(Command::InjectMutagen { strength: 0.3, region: None }).unwrap();
+    world
+        .apply(Command::InjectMutagen {
+            strength: 0.3,
+            region: None,
+        })
+        .unwrap();
     for _ in 0..400 {
         world.step(0.05).unwrap();
         for species in &world.species {
@@ -74,12 +101,18 @@ fn extinct_species_keep_zero_population() {
         grid_height: 16,
         fidelity: Fidelity::Fast,
         initial_species: vec![SpeciesSeed {
-            name: "A".into(), color: [100, 200, 100],
-            traits: [0.1; 5], count: 30,
+            name: "A".into(),
+            color: [100, 200, 100],
+            traits: [0.1; 5],
+            count: 30,
         }],
     });
-    world.apply(Command::SetParam(chachka_core::Param::Temperature, 100.0)).unwrap();
-    for _ in 0..40 { world.step(0.05).unwrap(); }
+    world
+        .apply(Command::SetParam(chachka_core::Param::Temperature, 100.0))
+        .unwrap();
+    for _ in 0..40 {
+        world.step(0.05).unwrap();
+    }
     for s in world.view().species {
         assert_eq!(s.population, world.view().population.min(s.population));
     }

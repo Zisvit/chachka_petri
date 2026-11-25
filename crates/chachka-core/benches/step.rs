@@ -8,8 +8,10 @@ fn bench_step(c: &mut Criterion) {
         grid_height: 64,
         fidelity: Fidelity::Fast,
         initial_species: vec![SpeciesSeed {
-            name: "bench".into(), color: [100, 100, 100],
-            traits: [0.5; 5], count: 10_000,
+            name: "bench".into(),
+            color: [100, 100, 100],
+            traits: [0.5; 5],
+            count: 10_000,
         }],
     });
     c.bench_function("step_10k_agents", |b| b.iter(|| world.step(0.01).unwrap()));

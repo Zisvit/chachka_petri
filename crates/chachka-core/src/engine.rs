@@ -1,6 +1,6 @@
+use crate::life;
 use crate::types::{ChachkaError, StepEvent, Substrate};
 use crate::world::World;
-use crate::life;
 
 const MUTATION_RATE: f32 = 0.02;
 
@@ -31,8 +31,12 @@ pub fn step_world(world: &mut World, dt: f32) -> Result<Vec<StepEvent>, ChachkaE
         let food = world.env.substrate(Substrate::Glucose, x, y);
         o.uptake(food, temp, ph, dt);
         let consumed = food.min(0.05 * o.mass * dt);
-        world.env.add_substrate(Substrate::Glucose, x, y, -consumed)?;
-        world.env.add_substrate(Substrate::AminoAcids, x, y, consumed * 0.2)?;
+        world
+            .env
+            .add_substrate(Substrate::Glucose, x, y, -consumed)?;
+        world
+            .env
+            .add_substrate(Substrate::AminoAcids, x, y, consumed * 0.2)?;
 
         let motility = o.genome.traits[2];
         o.x = (o.x + (motility - 0.5) * dt * 2.0).clamp(0.0, width as f32 - 1.0);
@@ -90,8 +94,10 @@ mod tests {
             grid_height: 8,
             fidelity: Fidelity::Fast,
             initial_species: vec![SpeciesSeed {
-                name: "test".into(), color: [100, 100, 100],
-                traits: [0.5; 5], count: 4,
+                name: "test".into(),
+                color: [100, 100, 100],
+                traits: [0.5; 5],
+                count: 4,
             }],
         })
     }
@@ -100,16 +106,20 @@ mod tests {
     fn rejects_invalid_dt() {
         let mut w = world();
         assert!(matches!(
-            w.step(f32::NAN), Err(ChachkaError::InvalidParam("dt", 0.0, 1.0, _))
+            w.step(f32::NAN),
+            Err(ChachkaError::InvalidParam("dt", 0.0, 1.0, _))
         ));
         assert!(matches!(
-            w.step(0.0), Err(ChachkaError::InvalidParam("dt", 0.0, 1.0, _))
+            w.step(0.0),
+            Err(ChachkaError::InvalidParam("dt", 0.0, 1.0, _))
         ));
         assert!(matches!(
-            w.step(-1.0), Err(ChachkaError::InvalidParam("dt", 0.0, 1.0, _))
+            w.step(-1.0),
+            Err(ChachkaError::InvalidParam("dt", 0.0, 1.0, _))
         ));
         assert!(matches!(
-            w.step(2.0), Err(ChachkaError::InvalidParam("dt", 0.0, 1.0, _))
+            w.step(2.0),
+            Err(ChachkaError::InvalidParam("dt", 0.0, 1.0, _))
         ));
     }
 

@@ -40,7 +40,9 @@ fn hardening_invariants_still_hold() {
     w.apply(Command::Reset(7)).unwrap();
     assert_eq!(w.snapshot().commands.len(), 1);
 
-    assert!(w.apply(Command::SetParam(Param::Temperature, f32::NAN)).is_err());
+    assert!(w
+        .apply(Command::SetParam(Param::Temperature, f32::NAN))
+        .is_err());
     assert!(w.step(2.0).is_err());
 
     let events = w.step(0.05).unwrap();

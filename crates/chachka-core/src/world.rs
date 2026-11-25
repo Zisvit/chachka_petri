@@ -133,7 +133,8 @@ impl World {
             let x = rand::Rng::gen_range(&mut self.rng, 1..self.config.grid_width - 1) as f32;
             let y = rand::Rng::gen_range(&mut self.rng, 1..self.config.grid_height - 1) as f32;
             let genome = Genome::from_traits(seed.traits);
-            self.organisms.push(Organism::new(self.next_org_id, id, genome, x, y));
+            self.organisms
+                .push(Organism::new(self.next_org_id, id, genome, x, y));
             self.next_org_id += 1;
         }
     }
@@ -154,8 +155,10 @@ impl World {
                 }
                 for o in &mut self.organisms {
                     let inside = region.map_or(true, |r| {
-                        (o.x as usize) >= r.x && (o.x as usize) < r.x + r.w
-                            && (o.y as usize) >= r.y && (o.y as usize) < r.y + r.h
+                        (o.x as usize) >= r.x
+                            && (o.x as usize) < r.x + r.w
+                            && (o.y as usize) >= r.y
+                            && (o.y as usize) < r.y + r.h
                     });
                     if inside {
                         o.genome = o.genome.mutate(&mut self.rng, *strength);
@@ -163,12 +166,27 @@ impl World {
                 }
             }
             Command::Cross { a, b } => {
-                let ga = self.organisms.iter().find(|o| o.id == *a).map(|o| o.genome.traits);
-                let gb = self.organisms.iter().find(|o| o.id == *b).map(|o| o.genome.traits);
+                let ga = self
+                    .organisms
+                    .iter()
+                    .find(|o| o.id == *a)
+                    .map(|o| o.genome.traits);
+                let gb = self
+                    .organisms
+                    .iter()
+                    .find(|o| o.id == *b)
+                    .map(|o| o.genome.traits);
                 if let (Some(ta), Some(tb)) = (ga, gb) {
                     let mut traits = [0.0; 5];
-                    for i in 0..5 { traits[i] = (ta[i] + tb[i]) * 0.5; }
-                    let species_id = self.organisms.iter().find(|o| o.id == *a).unwrap().species_id;
+                    for i in 0..5 {
+                        traits[i] = (ta[i] + tb[i]) * 0.5;
+                    }
+                    let species_id = self
+                        .organisms
+                        .iter()
+                        .find(|o| o.id == *a)
+                        .unwrap()
+                        .species_id;
                     let child = Organism::new(
                         self.next_org_id,
                         species_id,
@@ -293,7 +311,9 @@ impl World {
         if self.organisms.is_empty() {
             return self.generations as f32 / 50.0 + self.species.len() as f32 / 5.0;
         }
-        let trait_sum: f32 = self.organisms.iter()
+        let trait_sum: f32 = self
+            .organisms
+            .iter()
             .map(|o| o.genome.traits.iter().sum::<f32>())
             .sum();
         trait_sum / (self.organisms.len() as f32 * 5.0)
@@ -310,15 +330,19 @@ impl World {
     }
 
     pub fn view(&self) -> WorldView<'_> {
-        let organisms = self.organisms.iter().map(|o| OrganismView {
-            id: o.id,
-            species_id: o.species_id,
-            x: o.x,
-            y: o.y,
-            mass: o.mass,
-            age: o.age,
-            energy: o.energy,
-        }).collect();
+        let organisms = self
+            .organisms
+            .iter()
+            .map(|o| OrganismView {
+                id: o.id,
+                species_id: o.species_id,
+                x: o.x,
+                y: o.y,
+                mass: o.mass,
+                age: o.age,
+                energy: o.energy,
+            })
+            .collect();
         WorldView {
             time: self.time,
             temperature: self.env.temperature(),
@@ -364,7 +388,8 @@ mod tests {
     #[test]
     fn commands_change_environment() {
         let mut w = base_world(1);
-        w.apply(Command::SetParam(Param::Temperature, 45.0)).unwrap();
+        w.apply(Command::SetParam(Param::Temperature, 45.0))
+            .unwrap();
         assert_eq!(w.view().temperature, 45.0);
     }
 
@@ -372,7 +397,10 @@ mod tests {
     fn same_seed_is_deterministic() {
         let mut a = base_world(7);
         let mut b = base_world(7);
-        for _ in 0..200 { a.step(0.05).unwrap(); b.step(0.05).unwrap(); }
+        for _ in 0..200 {
+            a.step(0.05).unwrap();
+            b.step(0.05).unwrap();
+        }
         assert_eq!(a.view().population, b.view().population);
         assert_eq!(a.view().time, b.view().time);
     }
@@ -383,9 +411,10 @@ mod tests {
         assert_eq!(w.view().level, LifeLevel::Molecular);
         w.apply(Command::SetLevel(LifeLevel::Unicellular)).unwrap();
         assert_eq!(w.view().level, LifeLevel::Unicellular);
-        assert!(w.events.iter().any(|e| matches!(
-            e, StepEvent::LevelChanged(LifeLevel::Unicellular)
-        )));
+        assert!(w
+            .events
+            .iter()
+            .any(|e| matches!(e, StepEvent::LevelChanged(LifeLevel::Unicellular))));
     }
 
     #[test]
@@ -400,8 +429,16 @@ mod tests {
         let mut w = base_world(3);
         let ids: Vec<_> = w.organisms.iter().take(2).map(|o| o.id).collect();
         if ids.len() == 2 {
-            w.apply(Command::Cross { a: ids[0], b: ids[1] }).unwrap();
-            w.apply(Command::SelectFor { r#trait: Trait::GrowthRate, intensity: 0.1 }).unwrap();
+            w.apply(Command::Cross {
+                a: ids[0],
+                b: ids[1],
+            })
+            .unwrap();
+            w.apply(Command::SelectFor {
+                r#trait: Trait::GrowthRate,
+                intensity: 0.1,
+            })
+            .unwrap();
             w.step(0.05).unwrap();
             assert!(w.view().population >= 40);
         }
@@ -422,7 +459,9 @@ mod tests {
     #[test]
     fn manual_downgrade_sets_hold_until_above_complexity() {
         let mut w = base_world(1);
-        for _ in 0..40 { w.step(0.05).unwrap(); }
+        for _ in 0..40 {
+            w.step(0.05).unwrap();
+        }
         w.apply(Command::SetLevel(LifeLevel::Unicellular)).unwrap();
         let complexity = w.complexity();
         assert!(w.level_hold_until >= complexity + 2.0);

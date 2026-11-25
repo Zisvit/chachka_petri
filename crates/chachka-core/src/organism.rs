@@ -16,10 +16,18 @@ pub struct Organism {
 }
 
 impl Organism {
-    pub fn new(
-        id: OrganismId, species_id: SpeciesId, genome: Genome, x: f32, y: f32,
-    ) -> Self {
-        Self { id, species_id, genome, mass: 0.2, energy: 0.5, age: 0.0, x, y, alive: true }
+    pub fn new(id: OrganismId, species_id: SpeciesId, genome: Genome, x: f32, y: f32) -> Self {
+        Self {
+            id,
+            species_id,
+            genome,
+            mass: 0.2,
+            energy: 0.5,
+            age: 0.0,
+            x,
+            y,
+            alive: true,
+        }
     }
 
     pub fn uptake(&mut self, substrate: f32, temp: f32, ph: f32, dt: f32) {
@@ -28,10 +36,7 @@ impl Organism {
         let gene = self.genome.genes[0];
         let temp_factor = arrhenius(temp, 1.0, gene.ea) / arrhenius(37.0, 1.0, gene.ea);
         let ph_factor = ph_profile(ph, 7.0, 1.5);
-        let flux = michaelis_menten(substrate, gene.vmax, gene.km)
-            * mu
-            * temp_factor
-            * ph_factor;
+        let flux = michaelis_menten(substrate, gene.vmax, gene.km) * mu * temp_factor * ph_factor;
         let gained = (flux * dt).min(2.0);
         self.mass += gained * 0.5;
         self.energy += gained * 0.5;
@@ -86,7 +91,9 @@ mod tests {
         for _ in 0..400 {
             o.uptake(0.0, 37.0, 7.2, 0.1);
             alive = o.maintain(0.1, 0.0);
-            if !alive { break; }
+            if !alive {
+                break;
+            }
         }
         assert!(!alive);
     }

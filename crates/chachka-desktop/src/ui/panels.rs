@@ -3,7 +3,8 @@ use chachka_core::{Command, Param, SpeciesSeed, Substrate, Trait};
 use egui::Ui;
 
 fn slider(ui: &mut Ui, label: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>) -> bool {
-    ui.add(egui::Slider::new(value, range).text(label)).changed()
+    ui.add(egui::Slider::new(value, range).text(label))
+        .changed()
 }
 
 pub fn environment(ui: &mut Ui, p: &mut ParamsState, commands: &mut Vec<Command>) {
@@ -81,7 +82,13 @@ pub fn genetics(ui: &mut Ui, app: &mut App) {
         .show(ui);
     if ui.button("Скрестить выбранных").clicked() {
         if let Some(id) = app.selected {
-            if let Some(other) = app.world.organisms.iter().find(|o| o.id != id).map(|o| o.id) {
+            if let Some(other) = app
+                .world
+                .organisms
+                .iter()
+                .find(|o| o.id != id)
+                .map(|o| o.id)
+            {
                 app.commands.push(Command::Cross { a: id, b: other });
             }
         }
@@ -94,7 +101,10 @@ pub fn genetics(ui: &mut Ui, app: &mut App) {
         ("Отбор: токсин", Trait::ToxinResistance),
     ] {
         if ui.button(label).clicked() {
-            app.commands.push(Command::SelectFor { r#trait: trait_, intensity: 0.05 });
+            app.commands.push(Command::SelectFor {
+                r#trait: trait_,
+                intensity: 0.05,
+            });
         }
     }
     ui.separator();
@@ -102,7 +112,10 @@ pub fn genetics(ui: &mut Ui, app: &mut App) {
 
 pub fn time(ui: &mut Ui, app: &mut App) {
     ui.horizontal(|ui| {
-        if ui.button(if app.world.paused { "▶" } else { "⏸" }).clicked() {
+        if ui
+            .button(if app.world.paused { "▶" } else { "⏸" })
+            .clicked()
+        {
             app.commands.push(if app.world.paused {
                 Command::Resume
             } else {
@@ -113,7 +126,10 @@ pub fn time(ui: &mut Ui, app: &mut App) {
             let _ = app.world.step_once(0.05);
         }
         // AUTHORIZED FIX 3: send the speed change to the core.
-        if ui.add(egui::Slider::new(&mut app.params.speed, 0.1..=100.0).text("Скорость")).changed() {
+        if ui
+            .add(egui::Slider::new(&mut app.params.speed, 0.1..=100.0).text("Скорость"))
+            .changed()
+        {
             app.commands.push(Command::SetSpeed(app.params.speed));
         }
         ui.label(format!("t = {:.1}", app.world.time));
@@ -147,12 +163,17 @@ pub fn analytics(ui: &mut Ui, app: &mut App) {
     }
     ui.label(format!("Особей: {}", view.population));
     ui.label(format!("Видов: {}", view.species.len()));
-    ui.label(format!("t = {:.1}  T = {:.1}  pH = {:.1}",
-        view.time, view.temperature, view.ph));
+    ui.label(format!(
+        "t = {:.1}  T = {:.1}  pH = {:.1}",
+        view.time, view.temperature, view.ph
+    ));
     ui.separator();
     for s in view.species {
         ui.horizontal(|ui| {
-            ui.colored_label(egui::Color32::from_rgb(s.color[0], s.color[1], s.color[2]), "●");
+            ui.colored_label(
+                egui::Color32::from_rgb(s.color[0], s.color[1], s.color[2]),
+                "●",
+            );
             ui.label(format!("{} — {} ({})", s.name, s.population, s.id));
         });
     }

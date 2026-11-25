@@ -25,23 +25,31 @@ fn automatic_transition_raises_level_and_emits_event() {
     world.generations = 200;
     let events = world.step(0.05).unwrap();
     assert_eq!(world.view().level, LifeLevel::Unicellular);
-    assert!(events.iter().any(|e| matches!(
-        e, StepEvent::LevelChanged(LifeLevel::Unicellular)
-    )));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, StepEvent::LevelChanged(LifeLevel::Unicellular))));
 }
 
 #[test]
 fn manual_level_switch_is_bidirectional() {
     let mut world = make(LifeLevel::Molecular);
-    world.apply(Command::SetLevel(LifeLevel::Multicellular)).unwrap();
+    world
+        .apply(Command::SetLevel(LifeLevel::Multicellular))
+        .unwrap();
     assert_eq!(world.view().level, LifeLevel::Multicellular);
-    world.apply(Command::SetLevel(LifeLevel::Molecular)).unwrap();
+    world
+        .apply(Command::SetLevel(LifeLevel::Molecular))
+        .unwrap();
     assert_eq!(world.view().level, LifeLevel::Molecular);
 }
 
 #[test]
 fn long_run_is_deterministic_in_every_level() {
-    for level in [LifeLevel::Molecular, LifeLevel::Unicellular, LifeLevel::Multicellular] {
+    for level in [
+        LifeLevel::Molecular,
+        LifeLevel::Unicellular,
+        LifeLevel::Multicellular,
+    ] {
         let mut a = make(level);
         let mut b = make(level);
         a.apply(Command::SetVisualStyle(VisualStyle::B)).unwrap();
@@ -66,15 +74,21 @@ fn manual_downgrade_is_not_immediately_reverted() {
         grid_height: 24,
         fidelity: chachka_core::Fidelity::Full,
         initial_species: vec![chachka_core::SpeciesSeed {
-            name: "A".into(), color: [100, 200, 100],
-            traits: [0.5; 5], count: 30,
+            name: "A".into(),
+            color: [100, 200, 100],
+            traits: [0.5; 5],
+            count: 30,
         }],
     });
-    for _ in 0..300 { world.step(0.05).unwrap(); }
+    for _ in 0..300 {
+        world.step(0.05).unwrap();
+    }
     if world.view().level == LifeLevel::Molecular {
         return; // complexity did not rise enough in this seed; nothing to assert
     }
-    world.apply(Command::SetLevel(LifeLevel::Molecular)).unwrap();
+    world
+        .apply(Command::SetLevel(LifeLevel::Molecular))
+        .unwrap();
     world.step(0.05).unwrap();
     assert_eq!(world.view().level, LifeLevel::Molecular);
 }

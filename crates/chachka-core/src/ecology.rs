@@ -10,7 +10,9 @@ pub fn interact(world: &mut World) -> Result<(), ChachkaError> {
         let x = (o.x.clamp(0.0, width as f32 - 1.0)) as usize;
         let y = (o.y.clamp(0.0, height as f32 - 1.0)) as usize;
         let waste = 0.001 * o.mass;
-        world.env.add_substrate(Substrate::AminoAcids, x, y, waste)?;
+        world
+            .env
+            .add_substrate(Substrate::AminoAcids, x, y, waste)?;
     }
     Ok(())
 }

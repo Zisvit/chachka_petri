@@ -3,7 +3,16 @@ pub type SpeciesId = u32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Param {
-    Temperature, Ph, Oxygen, Moisture, Salinity, Uv, Light, Viscosity, Agar, Toxin,
+    Temperature,
+    Ph,
+    Oxygen,
+    Moisture,
+    Salinity,
+    Uv,
+    Light,
+    Viscosity,
+    Agar,
+    Toxin,
 }
 
 impl Param {
@@ -40,16 +49,28 @@ impl Param {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Substrate {
-    Glucose, Lactose, AminoAcids, Phosphate, Sulfate, TraceElements,
+    Glucose,
+    Lactose,
+    AminoAcids,
+    Phosphate,
+    Sulfate,
+    TraceElements,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trait {
-    GrowthRate, StressResistance, Motility, SubstrateAffinity, ToxinResistance,
+    GrowthRate,
+    StressResistance,
+    Motility,
+    SubstrateAffinity,
+    ToxinResistance,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Fidelity { Fast, Full }
+pub enum Fidelity {
+    Fast,
+    Full,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum LifeLevel {
@@ -97,7 +118,10 @@ impl VisualStyle {
 
 #[derive(Debug, Clone, Copy)]
 pub struct Rect {
-    pub x: usize, pub y: usize, pub w: usize, pub h: usize,
+    pub x: usize,
+    pub y: usize,
+    pub w: usize,
+    pub h: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -183,9 +207,16 @@ mod tests {
     #[test]
     fn default_params_are_within_range() {
         let params = [
-            Param::Temperature, Param::Ph, Param::Oxygen, Param::Moisture,
-            Param::Salinity, Param::Uv, Param::Light, Param::Viscosity,
-            Param::Agar, Param::Toxin,
+            Param::Temperature,
+            Param::Ph,
+            Param::Oxygen,
+            Param::Moisture,
+            Param::Salinity,
+            Param::Uv,
+            Param::Light,
+            Param::Viscosity,
+            Param::Agar,
+            Param::Toxin,
         ];
         for p in params {
             let (lo, hi) = p.range();
@@ -201,7 +232,10 @@ mod tests {
         assert_eq!(LifeLevel::Unicellular.as_str(), "ОДНОКЛЕТОЧНЫЙ");
         assert_eq!(LifeLevel::Multicellular.as_str(), "МНОГОКЛЕТОЧНЫЙ");
         assert_eq!(LifeLevel::Molecular.next(), Some(LifeLevel::Unicellular));
-        assert_eq!(LifeLevel::Unicellular.next(), Some(LifeLevel::Multicellular));
+        assert_eq!(
+            LifeLevel::Unicellular.next(),
+            Some(LifeLevel::Multicellular)
+        );
         assert_eq!(LifeLevel::Multicellular.next(), None);
     }
 

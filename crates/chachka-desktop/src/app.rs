@@ -83,21 +83,47 @@ fn persist_view(level: LifeLevel, style: VisualStyle) {
 }
 
 pub struct ParamsState {
-    pub temperature: f32, pub ph: f32, pub oxygen: f32, pub moisture: f32,
-    pub salinity: f32, pub uv: f32, pub light: f32, pub viscosity: f32,
-    pub agar: f32, pub toxin: f32,
-    pub glucose: f32, pub lactose: f32, pub amino: f32,
-    pub phosphate: f32, pub sulfate: f32, pub trace: f32,
-    pub mutagen: f32, pub speed: f32,
+    pub temperature: f32,
+    pub ph: f32,
+    pub oxygen: f32,
+    pub moisture: f32,
+    pub salinity: f32,
+    pub uv: f32,
+    pub light: f32,
+    pub viscosity: f32,
+    pub agar: f32,
+    pub toxin: f32,
+    pub glucose: f32,
+    pub lactose: f32,
+    pub amino: f32,
+    pub phosphate: f32,
+    pub sulfate: f32,
+    pub trace: f32,
+    pub mutagen: f32,
+    pub speed: f32,
 }
 
 impl Default for ParamsState {
     fn default() -> Self {
         Self {
-            temperature: 37.0, ph: 7.2, oxygen: 80.0, moisture: 90.0,
-            salinity: 5.0, uv: 0.0, light: 10.0, viscosity: 1.0, agar: 1.5,
-            toxin: 0.0, glucose: 1.0, lactose: 0.2, amino: 0.3,
-            phosphate: 0.5, sulfate: 0.2, trace: 0.1, mutagen: 0.1, speed: 1.0,
+            temperature: 37.0,
+            ph: 7.2,
+            oxygen: 80.0,
+            moisture: 90.0,
+            salinity: 5.0,
+            uv: 0.0,
+            light: 10.0,
+            viscosity: 1.0,
+            agar: 1.5,
+            toxin: 0.0,
+            glucose: 1.0,
+            lactose: 0.2,
+            amino: 0.3,
+            phosphate: 0.5,
+            sulfate: 0.2,
+            trace: 0.1,
+            mutagen: 0.1,
+            speed: 1.0,
         }
     }
 }
@@ -198,25 +224,43 @@ impl eframe::App for App {
                         ui.radio_value(&mut self.layout, Layout::Microscope, "Микроскоп");
                         ui.menu_button("Уровень", |ui| {
                             let mut level = self.world.level;
-                            if ui.radio_value(&mut level, LifeLevel::Molecular, "Молекулярный").changed() {
+                            if ui
+                                .radio_value(&mut level, LifeLevel::Molecular, "Молекулярный")
+                                .changed()
+                            {
                                 self.commands.push(Command::SetLevel(level));
                             }
-                            if ui.radio_value(&mut level, LifeLevel::Unicellular, "Одноклеточный").changed() {
+                            if ui
+                                .radio_value(&mut level, LifeLevel::Unicellular, "Одноклеточный")
+                                .changed()
+                            {
                                 self.commands.push(Command::SetLevel(level));
                             }
-                            if ui.radio_value(&mut level, LifeLevel::Multicellular, "Многоклеточный").changed() {
+                            if ui
+                                .radio_value(&mut level, LifeLevel::Multicellular, "Многоклеточный")
+                                .changed()
+                            {
                                 self.commands.push(Command::SetLevel(level));
                             }
                         });
                         ui.menu_button("Стиль", |ui| {
                             let mut style = self.world.visual_style;
-                            if ui.radio_value(&mut style, VisualStyle::A, "A — simplest").changed() {
+                            if ui
+                                .radio_value(&mut style, VisualStyle::A, "A — simplest")
+                                .changed()
+                            {
                                 self.commands.push(Command::SetVisualStyle(style));
                             }
-                            if ui.radio_value(&mut style, VisualStyle::B, "B — detail").changed() {
+                            if ui
+                                .radio_value(&mut style, VisualStyle::B, "B — detail")
+                                .changed()
+                            {
                                 self.commands.push(Command::SetVisualStyle(style));
                             }
-                            if ui.radio_value(&mut style, VisualStyle::C, "C — microscope").changed() {
+                            if ui
+                                .radio_value(&mut style, VisualStyle::C, "C — microscope")
+                                .changed()
+                            {
                                 self.commands.push(Command::SetVisualStyle(style));
                             }
                         });
@@ -226,9 +270,11 @@ impl eframe::App for App {
                     ui.menu_button("Fidelity", |ui| {
                         let mut fast = self.world.fidelity == Fidelity::Fast;
                         if ui.checkbox(&mut fast, "Fast (вся чашка)").changed() {
-                            self.commands.push(Command::SetFidelity(
-                                if fast { Fidelity::Fast } else { Fidelity::Full }
-                            ));
+                            self.commands.push(Command::SetFidelity(if fast {
+                                Fidelity::Fast
+                            } else {
+                                Fidelity::Full
+                            }));
                         }
                     });
                 });
@@ -300,7 +346,11 @@ mod tests {
 
     #[test]
     fn level_and_style_strings_round_trip() {
-        for level in [LifeLevel::Molecular, LifeLevel::Unicellular, LifeLevel::Multicellular] {
+        for level in [
+            LifeLevel::Molecular,
+            LifeLevel::Unicellular,
+            LifeLevel::Multicellular,
+        ] {
             assert_eq!(level_from_str(level.as_str()), level);
         }
         for style in [VisualStyle::A, VisualStyle::B, VisualStyle::C] {

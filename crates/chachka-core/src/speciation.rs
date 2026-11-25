@@ -19,11 +19,8 @@ pub fn update(world: &mut World) {
         }
     }
 
-    let snapshot: Vec<(SpeciesId, [f32; 5])> = world
-        .species
-        .iter()
-        .map(|s| (s.id, s.traits))
-        .collect();
+    let snapshot: Vec<(SpeciesId, [f32; 5])> =
+        world.species.iter().map(|s| (s.id, s.traits)).collect();
 
     for (species_id, ancestor_traits) in snapshot {
         let (count, sum) = match stats.get(&species_id) {
@@ -59,7 +56,11 @@ pub fn update(world: &mut World) {
                 origin_time: world.time,
                 population: count,
             });
-            for o in world.organisms.iter_mut().filter(|o| o.species_id == species_id) {
+            for o in world
+                .organisms
+                .iter_mut()
+                .filter(|o| o.species_id == species_id)
+            {
                 o.species_id = new_id;
             }
             set_population(world, species_id, 0);

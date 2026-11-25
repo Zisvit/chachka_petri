@@ -4,20 +4,26 @@ const R: f32 = 8.314;
 
 /// Monod growth rate: mu = mu_max * S / (Ks + S).
 pub fn monod(substrate: f32, mu_max: f32, ks: f32) -> f32 {
-    if substrate <= 0.0 { return 0.0; }
+    if substrate <= 0.0 {
+        return 0.0;
+    }
     mu_max * substrate / (ks + substrate)
 }
 
 /// Arrhenius rate constant: k = A * exp(-Ea / (R*T)), T in Kelvin.
 pub fn arrhenius(temp_celsius: f32, a: f32, ea_j_per_mol: f32) -> f32 {
     let t = temp_celsius + 273.15;
-    if t <= 0.0 { return 0.0; }
+    if t <= 0.0 {
+        return 0.0;
+    }
     a * (-ea_j_per_mol / (R * t)).exp()
 }
 
 /// Michaelis-Menten enzyme rate: v = Vmax * S / (Km + S).
 pub fn michaelis_menten(substrate: f32, vmax: f32, km: f32) -> f32 {
-    if substrate <= 0.0 { return 0.0; }
+    if substrate <= 0.0 {
+        return 0.0;
+    }
     vmax * substrate / (km + substrate)
 }
 
@@ -28,7 +34,11 @@ pub fn ph_profile(ph: f32, optimum: f32, width: f32) -> f32 {
 
 /// One explicit diffusion step with zero-flux (Neumann) boundaries.
 pub fn diffuse(
-    field: &[f32], width: usize, height: usize, d: f32, dt: f32,
+    field: &[f32],
+    width: usize,
+    height: usize,
+    d: f32,
+    dt: f32,
 ) -> Result<Vec<f32>, ChachkaError> {
     let cfl = d * dt;
     if cfl > 0.25 {

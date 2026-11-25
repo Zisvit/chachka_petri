@@ -6,8 +6,12 @@ pub const LEVEL_UP_UNICELLULAR: f32 = 4.0;
 pub const LEVEL_UP_MULTICELLULAR: f32 = 7.0;
 
 pub const SUBSTRATES: [Substrate; 6] = [
-    Substrate::Glucose, Substrate::Lactose, Substrate::AminoAcids,
-    Substrate::Phosphate, Substrate::Sulfate, Substrate::TraceElements,
+    Substrate::Glucose,
+    Substrate::Lactose,
+    Substrate::AminoAcids,
+    Substrate::Phosphate,
+    Substrate::Sulfate,
+    Substrate::TraceElements,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -27,7 +31,11 @@ pub struct CellBody {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ColonyKind { Cluster, Filament, Tissue }
+pub enum ColonyKind {
+    Cluster,
+    Filament,
+    Tissue,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Colony {
@@ -117,8 +125,11 @@ pub fn sync(world: &mut World, dt: f32) -> Result<(), ChachkaError> {
         crate::types::LifeLevel::Unicellular => {
             for o in &mut world.organisms {
                 let (gx, gy) = chemotaxis(
-                    &world.env, o.x, o.y,
-                    world.config.grid_width, world.config.grid_height,
+                    &world.env,
+                    o.x,
+                    o.y,
+                    world.config.grid_width,
+                    world.config.grid_height,
                 );
                 o.x = (o.x + gx * dt * 2.0).clamp(0.0, world.config.grid_width as f32 - 1.0);
                 o.y = (o.y + gy * dt * 2.0).clamp(0.0, world.config.grid_height as f32 - 1.0);
@@ -129,7 +140,9 @@ pub fn sync(world: &mut World, dt: f32) -> Result<(), ChachkaError> {
                 let x = (colony.x as usize).min(world.config.grid_width - 1);
                 let y = (colony.y as usize).min(world.config.grid_height - 1);
                 let bonus = 0.01 * colony.members.len() as f32 * dt;
-                world.env.add_substrate(Substrate::AminoAcids, x, y, bonus)?;
+                world
+                    .env
+                    .add_substrate(Substrate::AminoAcids, x, y, bonus)?;
             }
         }
     }
@@ -143,15 +156,18 @@ fn step_molecules(world: &mut World, dt: f32) {
         let y = (molecule.y as usize).min(world.config.grid_height - 1);
         let propensity = world.env.substrate(substrate, x, y) / 10.0;
         let counts = [molecule.count];
-        let next = crate::stochastic::gillespie_step(
-            &counts, &[-1], &[propensity], &mut world.rng, dt,
-        );
+        let next =
+            crate::stochastic::gillespie_step(&counts, &[-1], &[propensity], &mut world.rng, dt);
         molecule.count = next[0];
     }
 }
 
 pub fn chemotaxis(
-    env: &crate::physics::Environment, x: f32, y: f32, width: usize, height: usize,
+    env: &crate::physics::Environment,
+    x: f32,
+    y: f32,
+    width: usize,
+    height: usize,
 ) -> (f32, f32) {
     let cx = (x.clamp(0.0, width as f32 - 1.0)) as usize;
     let cy = (y.clamp(0.0, height as f32 - 1.0)) as usize;
@@ -184,8 +200,10 @@ mod tests {
             grid_height: 16,
             fidelity: Fidelity::Fast,
             initial_species: vec![SpeciesSeed {
-                name: "A".into(), color: [100, 100, 100],
-                traits: [0.5; 5], count: 40,
+                name: "A".into(),
+                color: [100, 100, 100],
+                traits: [0.5; 5],
+                count: 40,
             }],
         });
         super::sync(&mut world, 0.05).unwrap();

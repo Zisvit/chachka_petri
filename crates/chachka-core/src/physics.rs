@@ -11,7 +11,11 @@ pub struct Field {
 
 impl Field {
     pub fn new(width: usize, height: usize, value: f32) -> Self {
-        Self { width, height, data: vec![value; width * height] }
+        Self {
+            width,
+            height,
+            data: vec![value; width * height],
+        }
     }
 
     pub fn get(&self, x: usize, y: usize) -> f32 {
@@ -43,9 +47,16 @@ pub struct Environment {
 impl Environment {
     pub fn new(width: usize, height: usize) -> Self {
         let params = [
-            Param::Temperature, Param::Ph, Param::Oxygen, Param::Moisture,
-            Param::Salinity, Param::Uv, Param::Light, Param::Viscosity,
-            Param::Agar, Param::Toxin,
+            Param::Temperature,
+            Param::Ph,
+            Param::Oxygen,
+            Param::Moisture,
+            Param::Salinity,
+            Param::Uv,
+            Param::Light,
+            Param::Viscosity,
+            Param::Agar,
+            Param::Toxin,
         ]
         .into_iter()
         .map(|p| (p, p.default_value()))
@@ -75,20 +86,33 @@ impl Environment {
         }
     }
 
-    pub fn temperature(&self) -> f32 { self.params[&Param::Temperature] }
-    pub fn ph(&self) -> f32 { self.params[&Param::Ph] }
-    pub fn toxin(&self) -> f32 { self.params[&Param::Toxin] }
+    pub fn temperature(&self) -> f32 {
+        self.params[&Param::Temperature]
+    }
+    pub fn ph(&self) -> f32 {
+        self.params[&Param::Ph]
+    }
+    pub fn toxin(&self) -> f32 {
+        self.params[&Param::Toxin]
+    }
 
     pub fn substrate(&self, s: Substrate, x: usize, y: usize) -> f32 {
         self.substrate_fields[&s].get(x, y)
     }
 
     pub fn add_substrate(
-        &mut self, s: Substrate, x: usize, y: usize, amount: f32,
+        &mut self,
+        s: Substrate,
+        x: usize,
+        y: usize,
+        amount: f32,
     ) -> Result<(), ChachkaError> {
         if !amount.is_finite() {
             return Err(ChachkaError::InvalidParam(
-                "amount", f32::NEG_INFINITY, f32::INFINITY, amount,
+                "amount",
+                f32::NEG_INFINITY,
+                f32::INFINITY,
+                amount,
             ));
         }
         let max_x = self.temperature_field.width.saturating_sub(1) as f32;
@@ -128,7 +152,11 @@ impl Environment {
         self.substrate_levels.insert(s, value);
         self.substrate_fields.insert(
             s,
-            Field::new(self.temperature_field.width, self.temperature_field.height, value),
+            Field::new(
+                self.temperature_field.width,
+                self.temperature_field.height,
+                value,
+            ),
         );
         Ok(())
     }
@@ -165,15 +193,23 @@ mod tests {
     #[test]
     fn diffusion_keeps_fields_finite() {
         let mut env = Environment::new(8, 8);
-        for _ in 0..10 { env.step(0.05).unwrap(); }
-        for v in &env.temperature_field.data { assert!(v.is_finite()); }
+        for _ in 0..10 {
+            env.step(0.05).unwrap();
+        }
+        for v in &env.temperature_field.data {
+            assert!(v.is_finite());
+        }
     }
 
     #[test]
     fn add_substrate_rejects_invalid_amounts_and_coordinates() {
         let mut env = Environment::new(4, 4);
-        assert!(env.add_substrate(Substrate::Glucose, 1, 1, f32::NAN).is_err());
-        assert!(env.add_substrate(Substrate::Glucose, 1, 1, f32::INFINITY).is_err());
+        assert!(env
+            .add_substrate(Substrate::Glucose, 1, 1, f32::NAN)
+            .is_err());
+        assert!(env
+            .add_substrate(Substrate::Glucose, 1, 1, f32::INFINITY)
+            .is_err());
         assert!(env.add_substrate(Substrate::Glucose, 4, 1, 1.0).is_err());
         assert!(env.add_substrate(Substrate::Glucose, 1, 4, 1.0).is_err());
         assert!(env.add_substrate(Substrate::Glucose, 1, 1, 1.0).is_ok());
