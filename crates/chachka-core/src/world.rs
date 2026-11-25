@@ -177,7 +177,10 @@ impl World {
             Command::Pause => self.paused = true,
             Command::Resume => self.paused = false,
             Command::StepOnce => self.paused = false,
-            Command::SetFidelity(f) => self.fidelity = *f,
+            Command::SetFidelity(f) => {
+                self.fidelity = *f;
+                self.config.fidelity = *f;
+            }
             Command::Reset(seed) => {
                 let mut fresh = World::new(WorldConfig {
                     seed: *seed,
@@ -319,5 +322,17 @@ mod tests {
             w.step(0.05).unwrap();
             assert!(w.view().population >= 40);
         }
+    }
+
+    #[test]
+    fn set_fidelity_updates_config_and_survives_reset() {
+        let mut w = base_world(1);
+        assert_eq!(w.fidelity, Fidelity::Fast);
+        w.apply(Command::SetFidelity(Fidelity::Full)).unwrap();
+        assert_eq!(w.fidelity, Fidelity::Full);
+        assert_eq!(w.config.fidelity, Fidelity::Full);
+        w.apply(Command::Reset(77)).unwrap();
+        assert_eq!(w.fidelity, Fidelity::Full);
+        assert_eq!(w.config.fidelity, Fidelity::Full);
     }
 }
