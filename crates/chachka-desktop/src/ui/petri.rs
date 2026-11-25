@@ -274,6 +274,17 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
         }
     }
 
+    // Highlight the organism selected by the previous frame's click. The
+    // click below updates app.selected for the next frame, so the ring always
+    // marks the currently displayed selection.
+    if let Some(organism) = app
+        .selected
+        .and_then(|id| view.organisms.iter().find(|o| o.id == id))
+    {
+        let p = map(center, radius, organism.x, organism.y, w, h);
+        painter.circle_stroke(p, 7.0, Stroke::new(2.5, Color32::WHITE));
+    }
+
     if app.show_ui {
         painter.text(
             rect.left_top() + Vec2::new(8.0, 8.0),

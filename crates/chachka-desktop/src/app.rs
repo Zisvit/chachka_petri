@@ -120,6 +120,8 @@ pub struct App {
     pub params: ParamsState,
     pub species_name: String,
     pub last_error: Option<String>,
+    pub population_history: Vec<(f64, f64)>,
+    pub species_history: Vec<(f64, f64)>,
 }
 
 impl App {
@@ -158,6 +160,8 @@ impl App {
             params: ParamsState::default(),
             species_name: "mutant".to_string(),
             last_error: None,
+            population_history: Vec::new(),
+            species_history: Vec::new(),
         };
         let _ = app.world.apply(Command::SetLevel(level));
         let _ = app.world.apply(Command::SetVisualStyle(style));
@@ -186,6 +190,15 @@ fn command_error(result: Result<(), chachka_core::ChachkaError>) -> Option<Strin
 }
 
 const EVENT_LOG_LIMIT: usize = 200;
+const HISTORY_LIMIT: usize = 600;
+
+fn push_history(history: &mut Vec<(f64, f64)>, time: f64, value: f64) {
+    history.push((time, value));
+    if history.len() > HISTORY_LIMIT {
+        let excess = history.len() - HISTORY_LIMIT;
+        history.drain(..excess);
+    }
+}
 
 fn event_text(event: &StepEvent) -> String {
     match event {
@@ -348,6 +361,13 @@ impl eframe::App for App {
                 remaining -= dt;
             }
         }
+        // One sample per rendered frame, after all substeps of this frame.
+        let (time, population, species_count) = {
+            let world = &self.world;
+            (world.time, world.organisms.len(), world.species.len())
+        };
+        push_history(&mut self.population_history, time, population as f64);
+        push_history(&mut self.species_history, time, species_count as f64);
         ctx.request_repaint();
     }
 
@@ -438,5 +458,16 @@ mod tests {
         assert_eq!(log.len(), 200);
         assert_eq!(log[0], " line 3");
         assert_eq!(log[199], "Рождение #202");
+    }
+
+    #[test]
+    fn history_is_capped_at_600_samples() {
+        let mut history = Vec::new();
+        for i in 0..605 {
+            push_history(&mut history, i as f64, (i * 2) as f64);
+        }
+        assert_eq!(history.len(), HISTORY_LIMIT);
+        assert_eq!(history.first(), Some(&(5.0, 10.0)));
+        assert_eq!(history.last(), Some(&(604.0, 1208.0)));
     }
 }

@@ -7,6 +7,19 @@ fn slider(ui: &mut Ui, label: &str, value: &mut f32, range: std::ops::RangeInclu
         .changed()
 }
 
+// Snapshot of the species data used by the analytics and inspector panels.
+// Cloning it ends the immutable WorldView borrow before commands are queued.
+type SpeciesRow = (u32, String, [u8; 3], usize, [f32; 5]);
+
+fn species_rows(app: &App) -> Vec<SpeciesRow> {
+    app.world
+        .view()
+        .species
+        .iter()
+        .map(|s| (s.id, s.name.clone(), s.color, s.population, s.traits))
+        .collect()
+}
+
 pub fn environment(ui: &mut Ui, p: &mut ParamsState, commands: &mut Vec<Command>) {
     ui.heading("Среда");
     if slider(ui, "Температура, C", &mut p.temperature, 0.0..=100.0) {
@@ -145,36 +158,68 @@ pub fn analytics(ui: &mut Ui, app: &mut App) {
     if let Some(error) = &app.last_error {
         ui.colored_label(egui::Color32::RED, format!("Ошибка: {}", error));
     }
-    let view = app.world.view();
-    ui.label(format!("Уровень: {}", view.level.as_str()));
-    ui.label(format!("Стиль: {}", view.visual_style.as_str()));
-    ui.label(format!("Сложность: {:.2}", view.complexity));
-    ui.label(format!("Поколения: {}", view.generations));
-    match view.level {
-        chachka_core::LifeLevel::Molecular => {
-            ui.label(format!("Молекул: {}", view.molecules.len()));
+    {
+        let view = app.world.view();
+        ui.label(format!("Уровень: {}", view.level.as_str()));
+        ui.label(format!("Стиль: {}", view.visual_style.as_str()));
+        ui.label(format!("Сложность: {:.2}", view.complexity));
+        ui.label(format!("Поколения: {}", view.generations));
+        match view.level {
+            chachka_core::LifeLevel::Molecular => {
+                ui.label(format!("Молекул: {}", view.molecules.len()));
+            }
+            chachka_core::LifeLevel::Unicellular => {
+                ui.label(format!("Клеток: {}", view.cells.len()));
+            }
+            chachka_core::LifeLevel::Multicellular => {
+                ui.label(format!("Колоний: {}", view.colonies.len()));
+            }
         }
-        chachka_core::LifeLevel::Unicellular => {
-            ui.label(format!("Клеток: {}", view.cells.len()));
-        }
-        chachka_core::LifeLevel::Multicellular => {
-            ui.label(format!("Колоний: {}", view.colonies.len()));
-        }
+        ui.label(format!("Особей: {}", view.population));
+        ui.label(format!("Видов: {}", view.species.len()));
+        ui.label(format!(
+            "t = {:.1}  T = {:.1}  pH = {:.1}",
+            view.time, view.temperature, view.ph
+        ));
     }
-    ui.label(format!("Особей: {}", view.population));
-    ui.label(format!("Видов: {}", view.species.len()));
-    ui.label(format!(
-        "t = {:.1}  T = {:.1}  pH = {:.1}",
-        view.time, view.temperature, view.ph
-    ));
     ui.separator();
-    for s in view.species {
+    // Snapshot the species before rendering the list: the view borrow ends
+    // here, so the rename buttons can queue commands without a borrow clash.
+    let species = species_rows(app);
+    ui.label("Популяция");
+    egui_plot::Plot::new("population")
+        .height(140.0)
+        .show(ui, |plot_ui| {
+            let points: Vec<[f64; 2]> = app
+                .population_history
+                .iter()
+                .map(|(t, p)| [*t, *p])
+                .collect();
+            plot_ui.line(egui_plot::Line::new(points).name("population"));
+        });
+    ui.label("Виды");
+    egui_plot::Plot::new("species")
+        .height(140.0)
+        .show(ui, |plot_ui| {
+            let points: Vec<[f64; 2]> = app.species_history.iter().map(|(t, s)| [*t, *s]).collect();
+            plot_ui.line(egui_plot::Line::new(points).name("species"));
+        });
+    ui.separator();
+    for (id, name, color, population, _) in &species {
+        let new_name = if app.species_name.is_empty() {
+            format!("strain-{}", id)
+        } else {
+            app.species_name.clone()
+        };
         ui.horizontal(|ui| {
-            ui.colored_label(
-                egui::Color32::from_rgb(s.color[0], s.color[1], s.color[2]),
-                "●",
-            );
-            ui.label(format!("{} — {} ({})", s.name, s.population, s.id));
+            ui.colored_label(egui::Color32::from_rgb(color[0], color[1], color[2]), "●");
+            ui.label(format!("{} — {} ({})", name, population, id));
+            if ui.small_button("переименовать").clicked() {
+                app.commands.push(Command::NameSpecies {
+                    id: *id,
+                    name: new_name,
+                });
+            }
         });
     }
 }
@@ -280,8 +325,35 @@ fn inspector(ui: &mut Ui, app: &mut App) {
         ui.label("Кликни организм в чашке");
     }
     ui.separator();
-    let view = app.world.view();
-    ui.label(format!("Молекул: {}", view.molecules.len()));
-    ui.label(format!("Клеток: {}", view.cells.len()));
-    ui.label(format!("Колоний: {}", view.colonies.len()));
+    let (molecules, cells, colonies) = {
+        let view = app.world.view();
+        (view.molecules.len(), view.cells.len(), view.colonies.len())
+    };
+    ui.label(format!("Молекул: {}", molecules));
+    ui.label(format!("Клеток: {}", cells));
+    ui.label(format!("Колоний: {}", colonies));
+    ui.separator();
+    ui.label("Сравнение штаммов");
+    egui::Grid::new("strain_comparison")
+        .striped(true)
+        .show(ui, |ui| {
+            ui.label("Штамм");
+            ui.label("Число");
+            for heading in ["Рост", "Стресс", "Подвижн.", "Усвоение", "Токсин"]
+            {
+                ui.label(heading);
+            }
+            ui.end_row();
+            for (_, name, color, population, traits) in species_rows(app) {
+                ui.horizontal(|ui| {
+                    ui.colored_label(egui::Color32::from_rgb(color[0], color[1], color[2]), "●");
+                    ui.label(name);
+                });
+                ui.label(population.to_string());
+                for value in traits {
+                    ui.label(format!("{:.2}", value));
+                }
+                ui.end_row();
+            }
+        });
 }
