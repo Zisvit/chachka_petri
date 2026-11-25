@@ -64,3 +64,23 @@ fn species_populations_match_actual_members() {
         }
     }
 }
+
+#[test]
+fn extinct_species_keep_zero_population() {
+    use chachka_core::{Command, Fidelity, SpeciesSeed, World, WorldConfig};
+    let mut world = World::new(WorldConfig {
+        seed: 11,
+        grid_width: 16,
+        grid_height: 16,
+        fidelity: Fidelity::Fast,
+        initial_species: vec![SpeciesSeed {
+            name: "A".into(), color: [100, 200, 100],
+            traits: [0.1; 5], count: 30,
+        }],
+    });
+    world.apply(Command::SetParam(chachka_core::Param::Temperature, 100.0)).unwrap();
+    for _ in 0..40 { world.step(0.05).unwrap(); }
+    for s in world.view().species {
+        assert_eq!(s.population, world.view().population.min(s.population));
+    }
+}

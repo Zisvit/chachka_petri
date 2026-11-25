@@ -1,38 +1,50 @@
 use crate::genetics::Genome;
-use crate::types::{Species, StepEvent};
+use crate::types::{Species, SpeciesId, StepEvent};
 use crate::world::World;
 use rand::Rng;
+use std::collections::HashMap;
 
-/// Divergence level at which a drifting population becomes a new species,
-/// as specified by the approved design.
 const DIVERGENCE_THRESHOLD: f32 = 0.25;
 
-/// When a population's mean genome drifts far enough from the ancestor,
-/// it is split into a new species. This makes the species counter grow
-/// without player intervention.
+/// One pass over organisms collects per-species counts and trait sums;
+/// species are then processed in their stored order so RNG use and
+/// species ids stay deterministic. O(N + S) per tick.
 pub fn update(world: &mut World) {
-    let species_snapshot = world.species.clone();
-    for species in &species_snapshot {
-        let mut population = 0usize;
+    let mut stats: HashMap<SpeciesId, (usize, [f32; 5])> = HashMap::new();
+    for o in &world.organisms {
+        let entry = stats.entry(o.species_id).or_insert((0, [0.0; 5]));
+        entry.0 += 1;
+        for i in 0..5 {
+            entry.1[i] += o.genome.traits[i];
+        }
+    }
+
+    let snapshot: Vec<(SpeciesId, [f32; 5])> = world
+        .species
+        .iter()
+        .map(|s| (s.id, s.traits))
+        .collect();
+
+    for (species_id, ancestor_traits) in snapshot {
+        let (count, sum) = match stats.get(&species_id) {
+            Some(value) => *value,
+            None => {
+                set_population(world, species_id, 0);
+                continue;
+            }
+        };
+        if count == 0 {
+            set_population(world, species_id, 0);
+            continue;
+        }
+
         let mut mean = [0.0_f32; 5];
-        for o in &world.organisms {
-            if o.species_id == species.id {
-                population += 1;
-                for (m, t) in mean.iter_mut().zip(o.genome.traits.iter()) {
-                    *m += *t;
-                }
-            }
+        for i in 0..5 {
+            mean[i] = sum[i] / count as f32;
         }
-        if population > 0 {
-            for v in mean.iter_mut() {
-                *v /= population as f32;
-            }
-        }
+        let drifted = Genome::from_traits(mean).distance(&Genome::from_traits(ancestor_traits));
 
-        let ancestor = Genome::from_traits(species.traits);
-        let drifted = Genome::from_traits(mean).distance(&ancestor);
-
-        if drifted >= DIVERGENCE_THRESHOLD && population >= 8 {
+        if count >= 8 && drifted >= DIVERGENCE_THRESHOLD {
             let new_id = world.next_species_id;
             world.next_species_id += 1;
             world.species.push(Species {
@@ -45,17 +57,21 @@ pub fn update(world: &mut World) {
                 ],
                 traits: mean,
                 origin_time: world.time,
-                population,
+                population: count,
             });
-            for o in world.organisms.iter_mut().filter(|o| o.species_id == species.id) {
+            for o in world.organisms.iter_mut().filter(|o| o.species_id == species_id) {
                 o.species_id = new_id;
             }
-            if let Some(old) = world.species.iter_mut().find(|s| s.id == species.id) {
-                old.population = 0;
-            }
+            set_population(world, species_id, 0);
             world.events.push(StepEvent::NewSpecies(new_id));
-        } else if let Some(entry) = world.species.iter_mut().find(|s| s.id == species.id) {
-            entry.population = population;
+        } else {
+            set_population(world, species_id, count);
         }
+    }
+}
+
+fn set_population(world: &mut World, id: SpeciesId, count: usize) {
+    if let Some(species) = world.species.iter_mut().find(|s| s.id == id) {
+        species.population = count;
     }
 }
