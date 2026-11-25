@@ -6,6 +6,8 @@ use crate::types::*;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
+const STEP_ONCE_DT: f32 = 0.05;
+
 #[derive(Debug, Clone)]
 pub struct WorldConfig {
     pub seed: u64,
@@ -206,7 +208,12 @@ impl World {
             Command::SetSpeed(speed) => self.speed = *speed,
             Command::Pause => self.paused = true,
             Command::Resume => self.paused = false,
-            Command::StepOnce => self.paused = false,
+            Command::StepOnce => {
+                self.paused = false;
+                let result = self.step(STEP_ONCE_DT);
+                self.paused = true;
+                result?;
+            }
             Command::SetFidelity(f) => {
                 self.fidelity = *f;
                 self.config.fidelity = *f;
@@ -454,5 +461,14 @@ mod tests {
             })
             .is_err());
         assert_eq!(w.journal.len(), before);
+    }
+
+    #[test]
+    fn step_once_advances_exactly_one_step_and_pauses() {
+        let mut w = base_world(1);
+        let before = w.time;
+        w.apply(Command::StepOnce).unwrap();
+        assert!((w.time - before - 0.05).abs() < 1e-6);
+        assert!(w.paused);
     }
 }
