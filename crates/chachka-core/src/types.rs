@@ -116,6 +116,33 @@ impl VisualStyle {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum UiTheme {
+    #[default]
+    DarkMicroscope,
+    LabConsole,
+    BioNeon,
+}
+
+impl UiTheme {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            UiTheme::DarkMicroscope => "dark",
+            UiTheme::LabConsole => "lab",
+            UiTheme::BioNeon => "neon",
+        }
+    }
+
+    #[allow(clippy::should_implement_trait)] // keep inherent helper API; see should_implement_trait
+    pub fn from_str(value: &str) -> Self {
+        match value.trim() {
+            "lab" => UiTheme::LabConsole,
+            "neon" => UiTheme::BioNeon,
+            _ => UiTheme::DarkMicroscope,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Rect {
     pub x: usize,
@@ -245,5 +272,18 @@ mod tests {
         assert_eq!(VisualStyle::A.as_str(), "A");
         assert_eq!(VisualStyle::B.as_str(), "B");
         assert_eq!(VisualStyle::C.as_str(), "C");
+    }
+
+    #[test]
+    fn ui_themes_round_trip_through_strings() {
+        let themes = [
+            UiTheme::DarkMicroscope,
+            UiTheme::LabConsole,
+            UiTheme::BioNeon,
+        ];
+        for theme in themes {
+            assert_eq!(UiTheme::from_str(theme.as_str()), theme);
+        }
+        assert_eq!(UiTheme::default(), UiTheme::DarkMicroscope);
     }
 }
