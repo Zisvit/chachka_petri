@@ -6,7 +6,7 @@ use crate::types::*;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct WorldConfig {
     pub seed: u64,
     pub grid_width: usize,
@@ -32,6 +32,7 @@ pub struct World {
     pub level: LifeLevel,
     pub visual_style: VisualStyle,
     pub generations: u64,
+    pub level_hold_until: f32,
     pub molecules: Vec<Molecule>,
     pub cells: Vec<CellBody>,
     pub colonies: Vec<Colony>,
@@ -78,6 +79,7 @@ impl World {
             level: LifeLevel::default(),
             visual_style: VisualStyle::default(),
             generations: 0,
+            level_hold_until: 0.0,
             molecules: (0..crate::life::SUBSTRATES.len())
                 .map(|i| Molecule {
                     substrate: i,
@@ -169,6 +171,7 @@ impl World {
             Command::SetLevel(level) => {
                 if self.level != *level {
                     self.level = *level;
+                    self.level_hold_until = self.complexity() + 2.0;
                     self.events.push(StepEvent::LevelChanged(*level));
                 }
             }
@@ -334,5 +337,18 @@ mod tests {
         w.apply(Command::Reset(77)).unwrap();
         assert_eq!(w.fidelity, Fidelity::Full);
         assert_eq!(w.config.fidelity, Fidelity::Full);
+    }
+
+    #[test]
+    fn manual_downgrade_sets_hold_until_above_complexity() {
+        let mut w = base_world(1);
+        for _ in 0..40 { w.step(0.05).unwrap(); }
+        w.apply(Command::SetLevel(LifeLevel::Unicellular)).unwrap();
+        let complexity = w.complexity();
+        assert!(w.level_hold_until >= complexity + 2.0);
+        w.apply(Command::SetLevel(LifeLevel::Molecular)).unwrap();
+        let lowered = w.complexity();
+        assert!(w.level_hold_until >= lowered + 2.0);
+        assert_eq!(w.level, LifeLevel::Molecular);
     }
 }
