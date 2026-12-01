@@ -60,13 +60,15 @@ pub fn step_world(world: &mut World, dt: f32) -> Result<Vec<StepEvent>, ChachkaE
     crate::ecology::interact(world)?;
     crate::speciation::update(world);
 
-    if let Some(threshold) = crate::life::level_up_threshold(world.level) {
-        let complexity = world.complexity();
-        if complexity >= threshold && complexity >= world.level_hold_until {
-            if let Some(next_level) = world.level.next() {
-                world.level = next_level;
-                world.level_hold_until = complexity + 2.0;
-                world.events.push(StepEvent::LevelChanged(next_level));
+    if world.auto_level {
+        if let Some(threshold) = crate::life::level_up_threshold(world.level) {
+            let complexity = world.complexity();
+            if complexity >= threshold && complexity >= world.level_hold_until {
+                if let Some(next_level) = world.level.next() {
+                    world.level = next_level;
+                    world.level_hold_until = complexity + 2.0;
+                    world.events.push(StepEvent::LevelChanged(next_level));
+                }
             }
         }
     }
@@ -127,5 +129,16 @@ mod tests {
     fn accepts_valid_dt() {
         let mut w = world();
         assert!(w.step(0.05).is_ok());
+    }
+
+    #[test]
+    fn auto_level_up_respects_disabled_flag() {
+        let mut w = world();
+        w.auto_level = false;
+        w.level_hold_until = 0.0;
+        for _ in 0..400 {
+            w.step(0.05).unwrap();
+        }
+        assert_eq!(w.level, crate::types::LifeLevel::Molecular);
     }
 }
