@@ -1,6 +1,14 @@
 use crate::types::{ChachkaError, Substrate};
 use crate::world::World;
 
+/// Returns the amino-acid cross-feeding boost, capped at 0.1.
+pub fn cross_feeding_boost(amino: f32) -> f32 {
+    if !amino.is_finite() || amino <= 0.0 {
+        return 0.0;
+    }
+    (amino * 0.04).min(0.1)
+}
+
 /// Competition is implicit: organisms deplete the shared glucose field in the engine.
 /// Here we add cross-feeding: a fraction of consumed substrate becomes amino acids.
 pub fn interact(world: &mut World) -> Result<(), ChachkaError> {
@@ -15,4 +23,15 @@ pub fn interact(world: &mut World) -> Result<(), ChachkaError> {
             .add_substrate(Substrate::AminoAcids, x, y, waste)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn amino_acid_boost_is_capped() {
+        assert_eq!(cross_feeding_boost(2.0), 0.08);
+        assert_eq!(cross_feeding_boost(100.0), 0.1);
+    }
 }
