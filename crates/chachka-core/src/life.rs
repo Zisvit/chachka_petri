@@ -178,6 +178,26 @@ pub fn chemotaxis(
     ((right - left) * 0.5, (down - up) * 0.5)
 }
 
+pub fn limiting_factor(env: &crate::physics::Environment) -> &'static str {
+    let mut best = SUBSTRATES[0];
+    let mut best_value = f32::INFINITY;
+    for substrate in SUBSTRATES {
+        let value = env.substrate_levels[&substrate];
+        if value < best_value {
+            best_value = value;
+            best = substrate;
+        }
+    }
+    match best {
+        Substrate::Glucose => "Глюкоза",
+        Substrate::Lactose => "Лактоза",
+        Substrate::AminoAcids => "Аминокислоты",
+        Substrate::Phosphate => "Фосфаты",
+        Substrate::Sulfate => "Сульфаты",
+        Substrate::TraceElements => "Микроэлементы",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,5 +233,13 @@ mod tests {
             assert!(c.y >= 0.0 && c.y <= 16.0);
             assert!(!c.members.is_empty());
         }
+    }
+
+    #[test]
+    fn limiting_factor_uses_lowest_normalized_substrate() {
+        let mut env = crate::physics::Environment::new(4, 4);
+        env.set_param(crate::types::Param::Temperature, 37.0).unwrap();
+        env.set_substrate(crate::types::Substrate::Glucose, 0.05).unwrap();
+        assert_eq!(limiting_factor(&env), "Глюкоза");
     }
 }
