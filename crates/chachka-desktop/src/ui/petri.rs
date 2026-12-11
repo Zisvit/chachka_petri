@@ -74,6 +74,13 @@ fn map(center: Pos2, radius: f32, x: f32, y: f32, w: f32, h: f32) -> Pos2 {
     )
 }
 
+fn animation_phase(time: f32, speed: f32) -> f32 {
+    if !time.is_finite() || !speed.is_finite() {
+        return 0.0;
+    }
+    (time * (2.0 + speed.clamp(0.0, 10.0))) % std::f32::consts::TAU
+}
+
 fn draw_reaction_link(painter: &Painter, from: Pos2, to: Pos2, color: Color32) {
     let dim = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 90);
     painter.line_segment([from, to], Stroke::new(1.0, dim));
@@ -85,12 +92,19 @@ fn draw_reaction_link(painter: &Painter, from: Pos2, to: Pos2, color: Color32) {
     }
 }
 
-fn draw_body(painter: &Painter, p: Pos2, cell: &CellBody, color: Color32, style: VisualStyle) {
-    let r = cell.radius;
+fn draw_body(
+    painter: &Painter,
+    p: Pos2,
+    cell: &CellBody,
+    color: Color32,
+    style: VisualStyle,
+    phase: f32,
+) {
+    let r = cell.radius * (1.0 + phase.sin() * 0.03);
     match style {
         VisualStyle::A => {
             painter.circle_filled(p, r * 0.7, shade(color, 0.9));
-            painter.circle_stroke(p, r * 0.7, Stroke::new(1.0, shade(color, 1.2)));
+            painter.circle_stroke(p, r * 0.7, Stroke::new(1.0 + phase.cos().abs() * 0.15, shade(color, 1.2)));
         }
         VisualStyle::B => {
             painter.circle_filled(p, r, shade(color, 0.35));
@@ -123,11 +137,13 @@ fn draw_colony(
     h: f32,
     center: Pos2,
     radius: f32,
+    phase: f32,
 ) {
     let p = map(center, radius, colony.x, colony.y, w, h);
+    let pulse = 1.0 + phase.sin() * 0.02;
     match colony.kind {
         ColonyKind::Cluster => {
-            let r = 4.0 + colony.members.len() as f32 * 0.7;
+            let r = (4.0 + colony.members.len() as f32 * 0.7) * pulse;
             painter.circle_filled(p, r, shade(color, 0.25));
             painter.circle_stroke(p, r, Stroke::new(1.5, color));
             for g in granule_positions(p, r * 0.7, (colony.members.len().min(8)) as u8) {
@@ -172,6 +188,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
     painter.circle_stroke(center, radius, Stroke::new(2.0, border));
 
     let view = app.world.view();
+    let phase = animation_phase(view.time as f32, app.params.speed);
     let colors: std::collections::HashMap<chachka_core::SpeciesId, Color32> = view
         .species
         .iter()
@@ -260,7 +277,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
                 .and_then(|id| organisms.get(&id))
                 .and_then(|o| colors.get(&o.species_id).copied())
                 .unwrap_or(accent);
-            draw_colony(&painter, colony, color, w, h, center, radius);
+            draw_colony(&painter, colony, color, w, h, center, radius, phase);
         }
     } else {
         let step = (view.cells.len() / 1500).max(1);
@@ -270,7 +287,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
             };
             let color = colors.get(&organism.species_id).copied().unwrap_or(accent);
             let p = map(center, radius, organism.x, organism.y, w, h);
-            draw_body(&painter, p, cell, color, style);
+            draw_body(&painter, p, cell, color, style, phase);
         }
     }
 
@@ -374,5 +391,11 @@ mod tests {
         let center = egui::Pos2::new(50.0, 50.0);
         let p = super::map(center, 20.0, 3.0, 4.0, 0.0, 0.0);
         assert_eq!(p, center);
+    }
+
+    #[test]
+    fn animation_phase_is_bounded() {
+        let phase = super::animation_phase(37.0, 1.0);
+        assert!(phase >= 0.0 && phase < std::f32::consts::TAU);
     }
 }

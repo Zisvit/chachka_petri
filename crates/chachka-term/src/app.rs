@@ -156,6 +156,59 @@ fn theme_accent(theme: UiTheme) -> Color {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Scenario {
+    Standard,
+    Rich,
+    Stress,
+    Toxic,
+    Minimal,
+}
+
+fn scenario_token(s: Scenario) -> &'static str {
+    match s {
+        Scenario::Standard => "standard",
+        Scenario::Rich => "rich",
+        Scenario::Stress => "stress",
+        Scenario::Toxic => "toxic",
+        Scenario::Minimal => "minimal",
+    }
+}
+
+fn scenario_from_token(raw: &str) -> Scenario {
+    match raw.trim() {
+        "rich" => Scenario::Rich,
+        "stress" => Scenario::Stress,
+        "toxic" => Scenario::Toxic,
+        "minimal" => Scenario::Minimal,
+        _ => Scenario::Standard,
+    }
+}
+
+fn apply_scenario(world: &mut World, scenario: Scenario) {
+    let (temp, ph, oxygen, toxin) = match scenario {
+        Scenario::Standard => (37.0, 7.2, 80.0, 0.0),
+        Scenario::Rich => (37.0, 7.0, 90.0, 0.0),
+        Scenario::Stress => (45.0, 5.5, 30.0, 20.0),
+        Scenario::Toxic => (37.0, 6.5, 40.0, 70.0),
+        Scenario::Minimal => (30.0, 7.5, 20.0, 0.0),
+    };
+    let _ = world.apply(Command::SetParam(chachka_core::Param::Temperature, temp));
+    let _ = world.apply(Command::SetParam(chachka_core::Param::Ph, ph));
+    let _ = world.apply(Command::SetParam(chachka_core::Param::Oxygen, oxygen));
+    let _ = world.apply(Command::SetParam(chachka_core::Param::Toxin, toxin));
+}
+
+fn next_scenario(current: Scenario) -> Scenario {
+    match current {
+        Scenario::Standard => Scenario::Rich,
+        Scenario::Rich => Scenario::Stress,
+        Scenario::Stress => Scenario::Toxic,
+        Scenario::Toxic => Scenario::Minimal,
+        Scenario::Minimal => Scenario::Standard,
+    }
+}
+
 fn load_settings(world: &mut World) {
     if let Ok(text) = std::fs::read_to_string(setting_path(".chachka_petri_level")) {
         let _ = world.apply(Command::SetLevel(level_from_token(&text)));
@@ -202,6 +255,7 @@ pub fn run() -> io::Result<()> {
     let mut theme = load_theme();
     let mut last = Instant::now();
     let mut show_help = false;
+    let mut scenario = Scenario::Standard;
 
     loop {
         let now = Instant::now();
@@ -256,6 +310,11 @@ pub fn run() -> io::Result<()> {
                 )),
                 Line::from(format!("Тема: {}", theme.as_str())),
                 Line::from(format!(
+                    "Автоуровень: {}",
+                    if view.auto_level { "вкл" } else { "выкл" }
+                )),
+                Line::from(format!("Сценарий: {}", scenario_token(scenario))),
+                Line::from(format!(
                     "Сложность: {:.2} · Поколения: {}",
                     view.complexity, view.generations
                 )),
@@ -272,7 +331,8 @@ pub fn run() -> io::Result<()> {
                 side.push(Line::from("q - выход, space - пауза, +/- - скорость"));
                 side.push(Line::from("m - мутаген, a - штамм, r - сброс"));
                 side.push(Line::from("1/2/3 - уровень, s - стиль, h - помощь"));
-                side.push(Line::from("t - тема"));
+                side.push(Line::from("t - тема, u - автоуровень, p - сценарий"));
+                side.push(Line::from("легенда: цвет = вид, яркость = плотность"));
             }
             f.render_widget(
                 Paragraph::new(side).block(Block::bordered().title("Монитор")),
@@ -343,6 +403,14 @@ pub fn run() -> io::Result<()> {
                         };
                         persist_theme(theme);
                     }
+                    KeyCode::Char('u') => {
+                        let next = !world.auto_level;
+                        let _ = world.apply(Command::SetAutoLevel(next));
+                    }
+                    KeyCode::Char('p') => {
+                        scenario = next_scenario(scenario);
+                        apply_scenario(&mut world, scenario);
+                    }
                     KeyCode::Char('h') => show_help = !show_help,
                     _ => {}
                 }
@@ -383,6 +451,12 @@ mod tests {
         ] {
             assert_eq!(theme_from_token(theme_to_token(theme)), theme);
         }
+    }
+
+    #[test]
+    fn terminal_scenario_tokens_are_stable() {
+        assert_eq!(scenario_token(Scenario::Rich), "rich");
+        assert_eq!(scenario_from_token("minimal"), Scenario::Minimal);
     }
 
     #[test]

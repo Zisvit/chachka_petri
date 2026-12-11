@@ -75,6 +75,10 @@ pub fn chemistry(ui: &mut Ui, p: &mut ParamsState, commands: &mut Vec<Command>) 
 
 pub fn genetics(ui: &mut Ui, app: &mut App) {
     ui.heading("Генетика и эволюция");
+    let mut auto_level = app.world.auto_level;
+    if ui.checkbox(&mut auto_level, "Автоуровень").changed() {
+        app.commands.push(Command::SetAutoLevel(auto_level));
+    }
     ui.add(egui::Slider::new(&mut app.params.mutagen, 0.0..=0.5).text("Сила мутагена"));
     if ui.button("Ввести мутаген").clicked() {
         app.commands.push(Command::InjectMutagen {
@@ -164,6 +168,11 @@ pub fn analytics(ui: &mut Ui, app: &mut App) {
         ui.label(format!("Стиль: {}", view.visual_style.as_str()));
         ui.label(format!("Сложность: {:.2}", view.complexity));
         ui.label(format!("Поколения: {}", view.generations));
+        ui.label(format!("Лимитирующий фактор: {}", view.limiting_factor));
+        ui.label(format!(
+            "Автоуровень: {}",
+            if view.auto_level { "вкл" } else { "выкл" }
+        ));
         match view.level {
             chachka_core::LifeLevel::Molecular => {
                 ui.label(format!("Молекул: {}", view.molecules.len()));
@@ -186,23 +195,38 @@ pub fn analytics(ui: &mut Ui, app: &mut App) {
     // Snapshot the species before rendering the list: the view borrow ends
     // here, so the rename buttons can queue commands without a borrow clash.
     let species = species_rows(app);
+    let max_points = match app.history_window {
+        crate::app::HistoryWindow::TenSeconds => 600,
+        crate::app::HistoryWindow::SixtySeconds => 3600,
+        crate::app::HistoryWindow::All => usize::MAX,
+    };
+    let pop_points: Vec<[f64; 2]> = app
+        .population_history
+        .iter()
+        .rev()
+        .take(max_points)
+        .rev()
+        .map(|(t, p)| [*t, *p])
+        .collect();
+    let species_points: Vec<[f64; 2]> = app
+        .species_history
+        .iter()
+        .rev()
+        .take(max_points)
+        .rev()
+        .map(|(t, p)| [*t, *p])
+        .collect();
     ui.label("Популяция");
     egui_plot::Plot::new("population")
         .height(140.0)
         .show(ui, |plot_ui| {
-            let points: Vec<[f64; 2]> = app
-                .population_history
-                .iter()
-                .map(|(t, p)| [*t, *p])
-                .collect();
-            plot_ui.line(egui_plot::Line::new(points).name("population"));
+            plot_ui.line(egui_plot::Line::new(pop_points).name("population"));
         });
     ui.label("Виды");
     egui_plot::Plot::new("species")
         .height(140.0)
         .show(ui, |plot_ui| {
-            let points: Vec<[f64; 2]> = app.species_history.iter().map(|(t, s)| [*t, *s]).collect();
-            plot_ui.line(egui_plot::Line::new(points).name("species"));
+            plot_ui.line(egui_plot::Line::new(species_points).name("species"));
         });
     ui.separator();
     for (id, name, color, population, _) in &species {
@@ -264,25 +288,61 @@ pub fn bottom_dock(ui: &mut Ui, app: &mut App) {
         });
 }
 
+fn apply_scenario(app: &mut App, scenario: crate::app::Scenario) {
+    let (temp, ph, oxygen, toxin) = match scenario {
+        crate::app::Scenario::Standard => (37.0, 7.2, 80.0, 0.0),
+        crate::app::Scenario::Rich => (37.0, 7.0, 90.0, 0.0),
+        crate::app::Scenario::Stress => (45.0, 5.5, 30.0, 20.0),
+        crate::app::Scenario::Toxic => (37.0, 6.5, 40.0, 70.0),
+        crate::app::Scenario::Minimal => (30.0, 7.5, 20.0, 0.0),
+    };
+    app.params.temperature = temp;
+    app.params.ph = ph;
+    app.params.oxygen = oxygen;
+    app.params.toxin = toxin;
+    app.commands
+        .push(Command::SetParam(Param::Temperature, temp));
+    app.commands.push(Command::SetParam(Param::Ph, ph));
+    app.commands.push(Command::SetParam(Param::Oxygen, oxygen));
+    app.commands.push(Command::SetParam(Param::Toxin, toxin));
+}
+
 fn presets(ui: &mut Ui, app: &mut App) {
-    let presets: [(&str, f32, f32, f32, f32); 5] = [
-        ("Стандарт", 37.0, 7.2, 80.0, 0.0),
-        ("Богатая", 37.0, 7.0, 90.0, 0.0),
-        ("Стресс", 45.0, 5.5, 30.0, 20.0),
-        ("Токсичная", 37.0, 6.5, 40.0, 70.0),
-        ("Минимальная", 30.0, 7.5, 20.0, 0.0),
+    egui::ComboBox::from_label("Сценарий")
+        .selected_text(match app.scenario {
+            crate::app::Scenario::Standard => "Стандарт",
+            crate::app::Scenario::Rich => "Богатая",
+            crate::app::Scenario::Stress => "Стресс",
+            crate::app::Scenario::Toxic => "Токсичная",
+            crate::app::Scenario::Minimal => "Минимальная",
+        })
+        .show_ui(ui, |ui| {
+            for (label, scenario) in [
+                ("Стандарт", crate::app::Scenario::Standard),
+                ("Богатая", crate::app::Scenario::Rich),
+                ("Стресс", crate::app::Scenario::Stress),
+                ("Токсичная", crate::app::Scenario::Toxic),
+                ("Минимальная", crate::app::Scenario::Minimal),
+            ] {
+                if ui
+                    .selectable_value(&mut app.scenario, scenario, label)
+                    .changed()
+                {
+                    apply_scenario(app, scenario);
+                }
+            }
+        });
+    let presets: [(&str, crate::app::Scenario); 5] = [
+        ("Стандарт", crate::app::Scenario::Standard),
+        ("Богатая", crate::app::Scenario::Rich),
+        ("Стресс", crate::app::Scenario::Stress),
+        ("Токсичная", crate::app::Scenario::Toxic),
+        ("Минимальная", crate::app::Scenario::Minimal),
     ];
-    for (name, temp, ph, oxygen, toxin) in presets {
+    for (name, scenario) in presets {
         if ui.button(name).clicked() {
-            app.params.temperature = temp;
-            app.params.ph = ph;
-            app.params.oxygen = oxygen;
-            app.params.toxin = toxin;
-            app.commands
-                .push(Command::SetParam(Param::Temperature, temp));
-            app.commands.push(Command::SetParam(Param::Ph, ph));
-            app.commands.push(Command::SetParam(Param::Oxygen, oxygen));
-            app.commands.push(Command::SetParam(Param::Toxin, toxin));
+            app.scenario = scenario;
+            apply_scenario(app, scenario);
         }
     }
 }

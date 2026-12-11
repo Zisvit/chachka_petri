@@ -60,6 +60,58 @@ fn persist_view(level: LifeLevel, style: VisualStyle) {
     let _ = std::fs::write(view_file(".chachka_petri_style"), style.as_str());
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HistoryWindow {
+    TenSeconds,
+    SixtySeconds,
+    All,
+}
+
+pub fn history_window_token(window: HistoryWindow) -> &'static str {
+    match window {
+        HistoryWindow::TenSeconds => "10s",
+        HistoryWindow::SixtySeconds => "60s",
+        HistoryWindow::All => "all",
+    }
+}
+
+pub fn history_window_from_token(raw: &str) -> HistoryWindow {
+    match raw.trim() {
+        "10s" => HistoryWindow::TenSeconds,
+        "60s" => HistoryWindow::SixtySeconds,
+        _ => HistoryWindow::All,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scenario {
+    Standard,
+    Rich,
+    Stress,
+    Toxic,
+    Minimal,
+}
+
+pub fn scenario_token(s: Scenario) -> &'static str {
+    match s {
+        Scenario::Standard => "standard",
+        Scenario::Rich => "rich",
+        Scenario::Stress => "stress",
+        Scenario::Toxic => "toxic",
+        Scenario::Minimal => "minimal",
+    }
+}
+
+pub fn scenario_from_token(raw: &str) -> Scenario {
+    match raw.trim() {
+        "rich" => Scenario::Rich,
+        "stress" => Scenario::Stress,
+        "toxic" => Scenario::Toxic,
+        "minimal" => Scenario::Minimal,
+        _ => Scenario::Standard,
+    }
+}
+
 pub struct ParamsState {
     pub temperature: f32,
     pub ph: f32,
@@ -122,6 +174,9 @@ pub struct App {
     pub last_error: Option<String>,
     pub population_history: Vec<(f64, f64)>,
     pub species_history: Vec<(f64, f64)>,
+    pub history_window: HistoryWindow,
+    pub scenario: Scenario,
+    pub show_help: bool,
 }
 
 impl App {
@@ -162,6 +217,9 @@ impl App {
             last_error: None,
             population_history: Vec::new(),
             species_history: Vec::new(),
+            history_window: HistoryWindow::SixtySeconds,
+            scenario: Scenario::Standard,
+            show_help: false,
         };
         let _ = app.world.apply(Command::SetLevel(level));
         let _ = app.world.apply(Command::SetVisualStyle(style));
@@ -254,6 +312,9 @@ impl eframe::App for App {
         if tab_pressed && !text_focused {
             self.show_ui = !self.show_ui;
         }
+        if ctx.input(|i| i.key_pressed(egui::Key::Questionmark) || i.key_pressed(egui::Key::Slash)) {
+            self.show_help = !self.show_help;
+        }
         if self.show_ui {
             egui::TopBottomPanel::top("menu").show(ctx, |ui| {
                 egui::menu::bar(ui, |ui| {
@@ -331,6 +392,11 @@ impl eframe::App for App {
                                 self.commands.push(Command::SetVisualStyle(style));
                             }
                         });
+                        ui.menu_button("История", |ui| {
+                            ui.radio_value(&mut self.history_window, HistoryWindow::TenSeconds, "10 с");
+                            ui.radio_value(&mut self.history_window, HistoryWindow::SixtySeconds, "60 с");
+                            ui.radio_value(&mut self.history_window, HistoryWindow::All, "Всё");
+                        });
                         ui.separator();
                         ui.checkbox(&mut self.show_ui, "Показать панели");
                     });
@@ -363,6 +429,19 @@ impl eframe::App for App {
         }
 
         ui::studio(ctx, self);
+        if self.show_help {
+            egui::Window::new("Справка")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.label("Tab — скрыть/показать панели");
+                    ui.label("View → Тема/Уровень/Стиль/История");
+                    ui.label("Fidelity — Fast/Full");
+                    ui.label("? — эта справка");
+                    ui.label("Терминал: q space +/- m a r h 1/2/3 s t u p");
+                });
+        }
 
         let speed = self.params.speed;
         if !self.world.paused {
@@ -456,6 +535,25 @@ mod tests {
     }
 
     #[test]
+    fn history_window_tokens_are_stable() {
+        assert_eq!(history_window_token(HistoryWindow::TenSeconds), "10s");
+        assert_eq!(history_window_token(HistoryWindow::SixtySeconds), "60s");
+        assert_eq!(history_window_token(HistoryWindow::All), "all");
+        assert_eq!(
+            history_window_from_token("60s"),
+            HistoryWindow::SixtySeconds
+        );
+        assert_eq!(history_window_from_token("bad"), HistoryWindow::All);
+    }
+
+    #[test]
+    fn scenario_preset_tokens_are_stable() {
+        assert_eq!(scenario_token(Scenario::Rich), "rich");
+        assert_eq!(scenario_from_token("stress"), Scenario::Stress);
+        assert_eq!(scenario_from_token("x"), Scenario::Standard);
+    }
+
+    #[test]
     fn record_error_uses_error_format() {
         let mut log = Vec::new();
         record_error(&mut log, "сбой");
@@ -521,6 +619,9 @@ mod tests {
             last_error: None,
             population_history: vec![(1.0, 4.0)],
             species_history: vec![(1.0, 1.0)],
+            history_window: HistoryWindow::SixtySeconds,
+            scenario: Scenario::Standard,
+            show_help: false,
         }
     }
 

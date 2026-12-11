@@ -71,8 +71,25 @@ pub fn update(world: &mut World) {
     }
 }
 
+pub fn split_subpopulation(members: &[crate::types::OrganismId]) -> Vec<crate::types::OrganismId> {
+    members.iter().copied().step_by(2).collect()
+}
+
 fn set_population(world: &mut World, id: SpeciesId, count: usize) {
     if let Some(species) = world.species.iter_mut().find(|s| s.id == id) {
         species.population = count;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_members_are_deterministic_and_nonempty() {
+        let members = vec![1, 2, 3, 4, 5, 6, 7, 8];
+        let split = split_subpopulation(&members);
+        assert_eq!(split.len(), 4);
+        assert_eq!(split, vec![1, 3, 5, 7]);
     }
 }
